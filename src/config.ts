@@ -86,7 +86,7 @@ export const magicNum = (function magicNum(build: string) {
 export const hashGridCellSize: number = 7;
 
 /** Amount of TICKs before the next boss spawn attempt */
-export const bossSpawningInterval = 16 * tps;
+export const bossSpawningInterval = 45 * 60 * tps;
 
 /** Amount of TICKs before the scoreboard update */
 export const scoreboardUpdateInterval = 1 * tps;
