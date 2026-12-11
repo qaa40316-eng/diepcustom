@@ -25,8 +25,8 @@ const API_URL = `${window.location.href}api/`;
 const CHANGELOG = [
     "Updated recently",
     "",
-    "Check out the GitHub repository!: github.com/ABCxFF/diepcustom",
-    "Join our Discord server: discord.gg/SyxWdxgHnT :)"
+    "Player Teams:台中客運",
+    "My Discord :TCBUS_307"
 ];
 
 // Only send pings every 500ms
