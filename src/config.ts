@@ -47,7 +47,7 @@ export const mode: string = process.env.NODE_ENV || "production";
 export const countdownDuration = 10 * tps;
 
 /** Chance for a shape to spawn as shiny (green). */
-export const shinyChance: number = 1 / 1_000_000;
+export const shinyChance: number = 1 / 16;
 
 /** Chance for a player to spawn out of an allied factory. */
 export const factorySpawnChance: number = 0.05;
@@ -82,8 +82,11 @@ export const magicNum = (function magicNum(build: string) {
     return res >>> 0; // unsigned
 })(buildHash);
 
+/** Spatial Hash Grid Cell Size for physics */
+export const hashGridCellSize: number = 7;
+
 /** Amount of TICKs before the next boss spawn attempt */
-export const bossSpawningInterval = 45 * 60 * tps;
+export const bossSpawningInterval = 16 * tps;
 
 /** Amount of TICKs before the scoreboard update */
 export const scoreboardUpdateInterval = 1 * tps;

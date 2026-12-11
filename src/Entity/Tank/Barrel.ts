@@ -23,6 +23,8 @@ import Trap from "./Projectile/Trap";
 import Drone from "./Projectile/Drone";
 import Rocket from "./Projectile/Rocket";
 import Skimmer from "./Projectile/Skimmer";
+import Glider from "./Projectile/Glider";
+import Firework from "./Projectile/Firework";
 import Minion from "./Projectile/Minion";
 import ObjectEntity from "../Object";
 import TankBody, { BarrelBase } from "./TankBody";
@@ -164,6 +166,12 @@ export default class Barrel extends ObjectEntity {
                 break;
             case "rocket":
                 new Rocket(this, this.tank, tankDefinition, angle);
+                break;
+            case "glider":
+                projectile = new Glider(this, this.tank, tankDefinition, angle);
+                break;
+            case "firework":
+                projectile = new Firework(this, this.tank, tankDefinition, angle);
                 break;
             case "bullet": {
                 projectile = new Bullet(this, this.tank, tankDefinition, angle);

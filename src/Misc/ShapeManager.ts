@@ -21,6 +21,7 @@ import GameServer from "../Game";
 
 import Crasher from "../Entity/Shape/Crasher";
 import Pentagon from "../Entity/Shape/Pentagon";
+import Hexagon from "../Entity/Shape/Hexagon";
 import Triangle from "../Entity/Shape/Triangle";
 import Square from "../Entity/Shape/Square";
 import AbstractShape from "../Entity/Shape/AbstractShape";
@@ -54,8 +55,8 @@ export default class ShapeManager {
         const rightX = this.arena.arenaData.values.rightX;
         const leftX = this.arena.arenaData.values.leftX;
         if (Math.max(x, y) < rightX / 10 && Math.min(x, y) > leftX / 10) {
-            // Pentagon Nest
-            shape = new Pentagon(this.game, Math.random() <= 0.05);
+            // Pentagon Nest (rarely a hexagon instead)
+            shape = Math.random() < 0.02 ? new Hexagon(this.game) : new Pentagon(this.game, Math.random() <= 0.05);
 
             shape.positionData.values.x = x;
             shape.positionData.values.y = y;
@@ -72,7 +73,13 @@ export default class ShapeManager {
         } else {
             // Fields of Shapes
             const rand = Math.random();
-            if (rand < .04) {
+            if (rand < .0008) {
+                shape = new Hexagon(this.game);
+
+                shape.positionData.values.x = x;
+                shape.positionData.values.y = y;
+                shape.relationsData.values.owner = shape.relationsData.values.team = this.arena;
+            } else if (rand < .04) {
                 shape = new Pentagon(this.game);
 
                 shape.positionData.values.x = x;

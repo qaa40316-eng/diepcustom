@@ -16,6 +16,19 @@
     along with this program. If not, see <https://www.gnu.org/licenses/>
 */
 
+// Format leaderboard scores with two decimals (1.0m -> 1.00m)
+(function () {
+    const formatScore = text => typeof text === "string"
+        ? text.replace(/(\d+)\.(\d)m\b/g, (match, int, dec) => `${int}.${dec}0m`)
+        : text;
+    for (const method of ["fillText", "strokeText"]) {
+        const original = CanvasRenderingContext2D.prototype[method];
+        CanvasRenderingContext2D.prototype[method] = function (text, ...args) {
+            return original.call(this, formatScore(text), ...args);
+        };
+    }
+})();
+
 // make module globally accessable
 window.Module = {};
 
