@@ -1,0 +1,14 @@
+services:
+  - type: web
+    name: diepcustom-friends
+    runtime: docker
+    plan: free
+    region: singapore
+    healthCheckPath: /api/servers
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: SERVER_INFO
+        value: friends
+      - key: DEV_PASSWORD_HASH
+        sync: false
