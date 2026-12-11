@@ -125,7 +125,13 @@ export const enum Tank {
     Spike         = 51,
     Factory       = 52,
     Skimmer       = 54,
-    Rocketeer     = 55
+    Rocketeer     = 55,
+    Shotgun       = 56,
+    PelletShot    = 57,
+    DualBarrel    = 58,
+    Glider        = 59,
+    Firework      = 60,
+    AutoTank      = 61
 }
 
 /**
