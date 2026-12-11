@@ -19,17 +19,46 @@
 import Barrel from "../Barrel";
 import Bullet from "./Bullet";
 
+import { InputFlags } from "../../../Const/Enums";
 import { BarrelDefinition, TankDefinition } from "../../../Const/TankDefinitions";
 import { Inputs } from "../../AI";
 import { BarrelBase } from "../TankBody";
 import { CameraEntity } from "../../../Native/Camera";
 
 /**
- * Hidden barrel definition used to spawn the firework's explosion bullets.
- * It never shoots on its own (the firework's inputs never hold leftclick);
- * explosion bullets are created manually in explode().
+ * Small rear cannon that propels the firework forward.
+ * Reload 8t = 8/15 of the tank's base reload; short-lived small bullets.
  */
-const FireworkBarrelDefinition: BarrelDefinition = {
+const PropellerBarrelDefinition: BarrelDefinition = {
+    angle: Math.PI,
+    offset: 0,
+    size: 60,
+    width: 36,
+    delay: 0,
+    reload: 8 / 15,
+    recoil: 1.5,
+    isTrapezoid: true,
+    trapezoidDirection: 0,
+    addon: null,
+    bullet: {
+        type: "bullet",
+        health: 0.3,
+        damage: 0.6,
+        speed: 0.5,
+        scatterRate: 1,
+        lifeLength: 0.25,
+        sizeRatio: 1,
+        absorbtionFactor: 1
+    }
+};
+
+/**
+ * Hidden barrel definitions for the 4 explosion rings (innermost to outermost).
+ * count = 0 so they never auto-fire even though the firework holds leftclick
+ * for its propeller; fragments are created manually in explode().
+ * Fragment speeds: 0.2 / 0.4 / 0.6 / 0.8 x Tank.
+ */
+const FragmentBarrelDefinitions: BarrelDefinition[] = [0.2, 0.4, 0.6, 0.8].map(speed => ({
     angle: 0,
     offset: 0,
     size: 60,
@@ -41,68 +70,83 @@ const FireworkBarrelDefinition: BarrelDefinition = {
     trapezoidDirection: 0,
     addon: null,
     bullet: {
-        type: "bullet",
-        health: 0.5,
-        damage: 0.5,
-        speed: 1,
-        scatterRate: 1,
-        lifeLength: 0.5,
+        type: "bullet" as const,
+        health: 0.6,
+        damage: 0.6,
+        speed,
+        scatterRate: 0,
+        lifeLength: 0.8,
         sizeRatio: 0.5,
-        absorbtionFactor: 1
+        absorbtionFactor: 1,
+        count: 0
     }
-};
+}));
+
+/** Spawn radius of each fragment ring. */
+const RING_RADII = [30, 60, 90, 120];
 
 /**
- * Represents all firework missiles in game.
- * Explodes into 16 small bullets when its lifespan ends, when it is
- * shot down, or when the player right-clicks (attemptingRepel).
+ * Represents all firework projectiles in game (latest official version).
+ * A hexagon shell with a small rear propeller cannon; on right-click,
+ * lifespan end, or being shot down it explodes into 24 fragments:
+ * 4 rings of 6, adjacent rings rotated 30 degrees against each other.
  */
 export default class Firework extends Bullet implements BarrelBase {
-    /** The hidden barrel used to spawn explosion bullets. */
-    private fireworkBarrel: Barrel;
+    /** The rear propeller barrel. */
+    private propellerBarrel: Barrel;
+    /** Hidden barrels used to spawn explosion fragments, one per ring. */
+    private fragmentBarrels: Barrel[] = [];
 
     /** Whether the firework has already exploded. */
     private exploded = false;
 
     /** The camera entity (used as team) of the firework. */
     public cameraEntity: CameraEntity;
-    /** The reload time of the firework's barrel. */
+    /** The reload time of the firework's barrels. */
     public reloadTime = 1;
-    /** The inputs of the firework. Never holds leftclick, so the hidden barrel never auto-fires. */
+    /** Inputs: leftclick held so the propeller auto-fires (fragment barrels have count 0). */
     public inputs = new Inputs();
 
     public constructor(barrel: Barrel, tank: BarrelBase, tankDefinition: TankDefinition | null, shootAngle: number) {
         super(barrel, tank, tankDefinition, shootAngle);
 
         this.scaleFactor = this.physicsData.values.size / 50;
-
         this.cameraEntity = tank.cameraEntity;
+        this.inputs.flags |= InputFlags.leftclick;
 
-        const fireworkBarrel = new Barrel(this, FireworkBarrelDefinition);
-        const fireworkScale = fireworkBarrel.scale.bind(fireworkBarrel);
-        fireworkBarrel.scale = (value: number) => {
-            fireworkScale(value);
-            if (!this.deletionAnimation) fireworkBarrel.physicsData.width = fireworkBarrel.definition.width;
+        const attach = (definition: BarrelDefinition, hidden: boolean) => {
+            const b = new Barrel(this, definition);
+            const bScale = b.scale.bind(b);
+            b.scale = (value: number) => {
+                bScale(value);
+                if (!this.deletionAnimation) b.physicsData.width = b.definition.width;
+            };
+            b.styleData.values.color = this.styleData.values.color;
+            if (hidden) b.styleData.opacity = 0;
+            return b;
         };
-        fireworkBarrel.styleData.values.color = this.styleData.values.color;
-        fireworkBarrel.styleData.opacity = 0; // hidden barrel
-        this.fireworkBarrel = fireworkBarrel;
+
+        this.propellerBarrel = attach(PropellerBarrelDefinition, false);
+        this.fragmentBarrels = FragmentBarrelDefinitions.map(def => attach(def, true));
 
         this.scale(1); // Update barrels
     }
 
-    /** Explodes into 16 small bullets scattered evenly in all directions. Only happens once. */
+    /** Explodes into 24 fragments: 4 rings of 6, alternating orientation. Only happens once. */
     private explode() {
         if (this.exploded) return;
         this.exploded = true;
 
         const { x, y } = this.getWorldPosition();
 
-        for (let i = 0; i < 16; i++) {
-            const angle = (i / 16) * Math.PI * 2;
-            const bullet = new Bullet(this.fireworkBarrel, this, this.tankDefinition, angle);
-            bullet.positionData.values.x = x;
-            bullet.positionData.values.y = y;
+        for (let ring = 0; ring < 4; ring++) {
+            const angleOffset = (ring % 2) * (Math.PI / 6); // adjacent rings offset by 30 degrees
+            for (let i = 0; i < 6; i++) {
+                const angle = angleOffset + (i / 6) * Math.PI * 2;
+                const bullet = new Bullet(this.fragmentBarrels[ring], this, this.tankDefinition, angle);
+                bullet.positionData.values.x = x + Math.cos(angle) * RING_RADII[ring];
+                bullet.positionData.values.y = y + Math.sin(angle) * RING_RADII[ring];
+            }
         }
     }
 
@@ -114,7 +158,8 @@ export default class Firework extends Bullet implements BarrelBase {
 
     public tick(tick: number) {
         this.reloadTime = this.tank.reloadTime;
-        this.fireworkBarrel.calculateStatData();
+        this.propellerBarrel.calculateStatData();
+        for (const b of this.fragmentBarrels) b.calculateStatData();
 
         // Right-click detonates the firework early.
         if (!this.deletionAnimation && tick > this.spawnTick && this.tank.inputs.attemptingRepel()) {

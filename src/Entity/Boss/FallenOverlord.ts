@@ -33,11 +33,14 @@ export default class FallenOverlord extends AbstractBoss {
 
         this.nameData.values.name = "Fallen Overlord";
 
-        for (const barrelDefinition of TankDefinitions[Tank.Overlord].barrels) {
-            const def = Object.assign({}, barrelDefinition, { droneCount: 7, reload: 0.36 });
-            def.bullet = Object.assign({}, def.bullet, { sizeRatio: 0.5, speed: 1.7, damage: 0.56, health: 12.5 });
+        // New Fallen Overlord: max 12 large drones, spawns 4 per ~12 seconds.
+        // Boss reloadTime is 15 * 0.914^7 ~= 8 ticks, so reload 37.5 ~= 300 ticks = 12s per barrel.
+        // Barrels are staggered by delay so drones trickle out instead of bursting.
+        TankDefinitions[Tank.Overlord].barrels.forEach((barrelDefinition, i) => {
+            const def = Object.assign({}, barrelDefinition, { droneCount: 3, reload: 37.5, delay: i * 0.25 });
+            def.bullet = Object.assign({}, def.bullet, { sizeRatio: 1.0, speed: 1.7, damage: 0.56, health: 12.5 });
             this.barrels.push(new Barrel(this, def));
-        }
+        });
 
         this.scale(Math.pow(1.01, 75 - 1)); // Level 75 size
     }

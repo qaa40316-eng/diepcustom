@@ -144,81 +144,86 @@ export default class Barrel extends ObjectEntity {
         this.calculateStatData();
     }
 
-    /** Shoots a bullet from the barrel. */
+    /** Shoots a bullet from the barrel. Fires bullet.count projectiles (default 1, 0 = decorative). */
     public shoot() {
+        const count = this.definition.bullet.count ?? 1;
+        if (count <= 0) return; // decorative barrel, never fires
+
         this.barrelData.flags ^= BarrelFlags.hasShot;
 
-        // No this is not correct
-        const scatterAngle = (Math.PI / 180) * this.definition.bullet.scatterRate * (Math.random() - .5) * 10;
-        let angle = this.definition.angle + scatterAngle + this.tank.positionData.values.angle;
-
-        this.rootParent.addVelocity(angle + Math.PI, this.definition.recoil * 2);
-
         let tankDefinition: TankDefinition | null = null;
-
         if (TankBody.isTank(this.rootParent)) tankDefinition = this.rootParent.definition;
 
-        let projectile: ObjectEntity | null = null;
+        for (let i = 0; i < count; i++) {
+            // Each projectile gets its own scatter
+            const scatterAngle = (Math.PI / 180) * this.definition.bullet.scatterRate * (Math.random() - .5) * 10;
+            const angle = this.definition.angle + scatterAngle + this.tank.positionData.values.angle;
 
-        switch (this.definition.bullet.type) {
-            case "skimmer":
-                projectile = new Skimmer(this, this.tank, tankDefinition, angle, this.tank.inputs.attemptingRepel() ? -Skimmer.BASE_ROTATION : Skimmer.BASE_ROTATION);
-                break;
-            case "rocket":
-                new Rocket(this, this.tank, tankDefinition, angle);
-                break;
-            case "glider":
-                projectile = new Glider(this, this.tank, tankDefinition, angle);
-                break;
-            case "firework":
-                projectile = new Firework(this, this.tank, tankDefinition, angle);
-                break;
-            case "bullet": {
-                projectile = new Bullet(this, this.tank, tankDefinition, angle);
+            // Recoil is applied once per shot, not per projectile
+            if (i === 0) this.rootParent.addVelocity(angle + Math.PI, this.definition.recoil * 2);
 
-                if (tankDefinition && (tankDefinition.id === Tank.ArenaCloser || tankDefinition.id === DevTank.Squirrel)) projectile.positionData.flags |= PositionFlags.canMoveThroughWalls;
-                break;
+            let projectile: ObjectEntity | null = null;
+
+            switch (this.definition.bullet.type) {
+                case "skimmer":
+                    projectile = new Skimmer(this, this.tank, tankDefinition, angle, this.tank.inputs.attemptingRepel() ? -Skimmer.BASE_ROTATION : Skimmer.BASE_ROTATION);
+                    break;
+                case "rocket":
+                    new Rocket(this, this.tank, tankDefinition, angle);
+                    break;
+                case "glider":
+                    projectile = new Glider(this, this.tank, tankDefinition, angle);
+                    break;
+                case "firework":
+                    projectile = new Firework(this, this.tank, tankDefinition, angle);
+                    break;
+                case "bullet": {
+                    projectile = new Bullet(this, this.tank, tankDefinition, angle);
+
+                    if (tankDefinition && (tankDefinition.id === Tank.ArenaCloser || tankDefinition.id === DevTank.Squirrel)) projectile.positionData.flags |= PositionFlags.canMoveThroughWalls;
+                    break;
+                }
+                case "trap":
+                    projectile = new Trap(this, this.tank, tankDefinition, angle);
+                    break;
+                case "drone":
+                    projectile = new Drone(this, this.tank, tankDefinition, angle);
+                    break;
+                case "necrodrone":
+                    projectile = new NecromancerSquare(this, this.tank, tankDefinition, angle);
+                    break;
+                case "swarm":
+                    projectile = new Swarm(this, this.tank, tankDefinition, angle);
+                    break;
+                case "minion":
+                    projectile = new Minion(this, this.tank, tankDefinition, angle);
+                    break;
+                case "flame":
+                    projectile = new Flame(this, this.tank, tankDefinition, angle);
+                    break;
+                case "wall": {
+                    const w = projectile = new MazeWall(this.game.arena, Math.round(this.tank.inputs.mouse.x / 50) * 50, Math.round(this.tank.inputs.mouse.y / 50) * 50, 250, 250);
+                    setTimeout(() => {
+                        w.delete();
+                    }, 60 * 1000);
+                    break;
+                }
+                case "croc":
+                    projectile = new CrocSkimmer(this, this.tank, tankDefinition, angle);
+                    break;
+                default:
+                    util.log("Ignoring attempt to spawn projectile of type " + this.definition.bullet.type);
+                    break;
             }
-            case "trap":
-                projectile = new Trap(this, this.tank, tankDefinition, angle);
-                break;
-            case "drone":
-                projectile = new Drone(this, this.tank, tankDefinition, angle);
-                break;
-            case "necrodrone":
-                projectile = new NecromancerSquare(this, this.tank, tankDefinition, angle);
-                break;
-            case "swarm":
-                projectile = new Swarm(this, this.tank, tankDefinition, angle);
-                break;
-            case "minion":
-                projectile = new Minion(this, this.tank, tankDefinition, angle);
-                break;
-            case "flame":
-                projectile = new Flame(this, this.tank, tankDefinition, angle);
-                break;
-            case "wall": {
-                const w = projectile = new MazeWall(this.game.arena, Math.round(this.tank.inputs.mouse.x / 50) * 50, Math.round(this.tank.inputs.mouse.y / 50) * 50, 250, 250);
-                setTimeout(() => {
-                    w.delete();
-                }, 60 * 1000);
-                break;
+
+            if (projectile) {
+                if (this.definition.bullet.sides) projectile.physicsData.values.sides = this.definition.bullet.sides;
+
+                if (this.definition.bullet.color) projectile.styleData.values.color = this.definition.bullet.color;
             }
-            case "croc": 
-                projectile = new CrocSkimmer(this, this.tank, tankDefinition, angle);
-                break;
-            default:
-                util.log("Ignoring attempt to spawn projectile of type " + this.definition.bullet.type);
-                break;
-        }
-
-        if (projectile) { 
-            if (this.definition.bullet.sides) projectile.physicsData.values.sides = this.definition.bullet.sides;
-
-            if (this.definition.bullet.color) projectile.styleData.values.color = this.definition.bullet.color;
         }
     }
-    
+
     public calculateStatData() {
         const reloadTime = this.tank.reloadTime * this.definition.reload;
 

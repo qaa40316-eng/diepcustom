@@ -60,6 +60,8 @@ export interface BulletDefinition {
     color?: Color;
     /** Overrides number of sides for projectile. */
     sides?: number;
+    /** Number of projectiles fired per shot. 0 = decorative barrel, never fires. Defaults to 1. */
+    count?: number;
 }
 
 /**

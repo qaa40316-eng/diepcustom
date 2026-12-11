@@ -40,8 +40,7 @@ export default class Hexagon extends AbstractShape {
         this.healthData.values.health = this.healthData.values.maxHealth = 1500;
         this.physicsData.values.size = 110 * Math.SQRT1_2;
         this.physicsData.values.sides = 6;
-        // Reuse the cyan team color; adding a new Color would overflow the client's color table.
-        this.styleData.values.color = shiny ? Color.Shiny : Color.TeamBlue;
+        this.styleData.values.color = shiny ? Color.Shiny : Color.EnemyHexagon;
 
         this.physicsData.values.absorbtionFactor = 0.25;
         this.physicsData.values.pushFactor = 11;
