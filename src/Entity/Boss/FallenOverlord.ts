@@ -41,7 +41,7 @@ export default class FallenOverlord extends AbstractBoss {
             // Boss has no statLevels (cameraData undefined -> 0 pts), so
             // damagePerTick = 7 * damage = 14, health = 2 * health = 50:
             // Necromancer-grade damage / high penetration for the 12 large drones.
-            def.bullet = Object.assign({}, def.bullet, { sizeRatio: 1.0, speed: 1.7, damage: 2, health: 25 });
+            def.bullet = Object.assign({}, def.bullet, { sizeRatio: 1.0, speed: 1.7, damage: 3.5, health: 50 });
             this.barrels.push(new Barrel(this, def));
         });
 

@@ -32,8 +32,8 @@ import { CameraEntity } from "../../../Native/Camera";
 const PropellerBarrelDefinition: BarrelDefinition = {
     angle: Math.PI,
     offset: 0,
-    size: 60,
-    width: 36,
+    size: 40,
+    width: 28,
     delay: 0,
     reload: 8 / 15,
     recoil: 1.5,
