@@ -5,6 +5,7 @@ services:
     plan: free
     region: singapore
     healthCheckPath: /api/servers
+    autoDeployTrigger: commit
     envVars:
       - key: NODE_ENV
         value: production
