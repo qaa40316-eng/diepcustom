@@ -102,6 +102,12 @@ export default class Bullet extends LivingEntity {
         this.positionData.values.angle = shootAngle;
     }
 
+    /** Scales both starting speed and maintained accel, so speed differences are not diluted by the +30 base. */
+    public scaleSpeed(factor: number) {
+        this.baseSpeed *= factor;
+        this.baseAccel *= factor;
+    }
+
     /** Extends LivingEntity.onKill - passes kill to the owner. */
     public onKill(killedEntity: LivingEntity, weapon: LivingEntity) {
         (this.tank as unknown as LivingEntity)?.onKill?.(killedEntity, weapon);

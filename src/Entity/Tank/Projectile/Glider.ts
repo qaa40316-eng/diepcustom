@@ -43,7 +43,7 @@ const GliderBarrelDefinition: BarrelDefinition = {
         type: "bullet",
         health: 0.6,
         damage: 0.6,
-        speed: 0.7,
+        speed: 0.5,
         scatterRate: 1,
         lifeLength: 0.4,
         sizeRatio: 1,

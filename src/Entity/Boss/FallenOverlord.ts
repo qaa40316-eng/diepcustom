@@ -38,7 +38,10 @@ export default class FallenOverlord extends AbstractBoss {
         // Barrels are staggered by delay so drones trickle out instead of bursting.
         TankDefinitions[Tank.Overlord].barrels.forEach((barrelDefinition, i) => {
             const def = Object.assign({}, barrelDefinition, { droneCount: 3, reload: 37.5, delay: i * 0.25 });
-            def.bullet = Object.assign({}, def.bullet, { sizeRatio: 1.0, speed: 1.7, damage: 0.56, health: 12.5 });
+            // Boss has no statLevels (cameraData undefined -> 0 pts), so
+            // damagePerTick = 7 * damage = 14, health = 2 * health = 50:
+            // Necromancer-grade damage / high penetration for the 12 large drones.
+            def.bullet = Object.assign({}, def.bullet, { sizeRatio: 1.0, speed: 1.7, damage: 2, health: 25 });
             this.barrels.push(new Barrel(this, def));
         });
 

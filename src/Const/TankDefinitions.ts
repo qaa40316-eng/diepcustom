@@ -62,6 +62,8 @@ export interface BulletDefinition {
     sides?: number;
     /** Number of projectiles fired per shot. 0 = decorative barrel, never fires. Defaults to 1. */
     count?: number;
+    /** Per-group speed multipliers for count shots, split evenly (e.g. Shotgun 3 groups of 4). Relative to bullet.speed. */
+    speedGroups?: number[];
 }
 
 /**
@@ -96,6 +98,8 @@ export interface BarrelDefinition {
     canControlDrones?: boolean;
     /** Whether or not the barrel should always shoot (Trapper Dominator, Defender). */
     forceFire?: boolean;
+    /** Which mouse button fires this barrel. Defaults to "left" (right-click is repel for normal tanks). */
+    fireButton?: "left" | "right";
     /** Barrel color - by default this is set to the 'Barrel' color id. */
     color?: Color;
     /** The definition of the bullet that is shot from the barrel. */

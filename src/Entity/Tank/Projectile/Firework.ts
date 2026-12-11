@@ -58,7 +58,8 @@ const PropellerBarrelDefinition: BarrelDefinition = {
  * for its propeller; fragments are created manually in explode().
  * Fragment speeds: 0.2 / 0.4 / 0.6 / 0.8 x Tank.
  */
-const FragmentBarrelDefinitions: BarrelDefinition[] = [0.2, 0.4, 0.6, 0.8].map(speed => ({
+const RING_SPEEDS = [0.2, 0.4, 0.6, 0.8];
+const FragmentBarrelDefinitions: BarrelDefinition[] = RING_SPEEDS.map(() => ({
     angle: 0,
     offset: 0,
     size: 60,
@@ -73,7 +74,7 @@ const FragmentBarrelDefinitions: BarrelDefinition[] = [0.2, 0.4, 0.6, 0.8].map(s
         type: "bullet" as const,
         health: 0.6,
         damage: 0.6,
-        speed,
+        speed: 1, // ring speed applied via scaleSpeed in explode() so the +30 base does not dilute it
         scatterRate: 0,
         lifeLength: 0.8,
         sizeRatio: 0.5,
@@ -110,6 +111,7 @@ export default class Firework extends Bullet implements BarrelBase {
     public constructor(barrel: Barrel, tank: BarrelBase, tankDefinition: TankDefinition | null, shootAngle: number) {
         super(barrel, tank, tankDefinition, shootAngle);
 
+        this.physicsData.values.sides = 6; // hexagon shell
         this.scaleFactor = this.physicsData.values.size / 50;
         this.cameraEntity = tank.cameraEntity;
         this.inputs.flags |= InputFlags.leftclick;
@@ -144,6 +146,7 @@ export default class Firework extends Bullet implements BarrelBase {
             for (let i = 0; i < 6; i++) {
                 const angle = angleOffset + (i / 6) * Math.PI * 2;
                 const bullet = new Bullet(this.fragmentBarrels[ring], this, this.tankDefinition, angle);
+                bullet.scaleSpeed(RING_SPEEDS[ring]);
                 bullet.positionData.values.x = x + Math.cos(angle) * RING_RADII[ring];
                 bullet.positionData.values.y = y + Math.sin(angle) * RING_RADII[ring];
             }

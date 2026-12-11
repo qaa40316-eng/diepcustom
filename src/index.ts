@@ -96,6 +96,7 @@ app.ws("/*", {
 app.get("/*", (res, req) => {
     util.saveToVLog("Incoming request to " + req.getUrl());
     res.onAborted(() => {});
+    res.writeHeader("Cache-Control", "no-cache, no-store, must-revalidate");
     if (ENABLE_API && req.getUrl().startsWith(`/${config.apiLocation}`)) {
         switch (req.getUrl().slice(config.apiLocation.length + 1)) {
             case "/":

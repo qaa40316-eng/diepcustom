@@ -217,6 +217,11 @@ export default class Barrel extends ObjectEntity {
             }
 
             if (projectile) {
+                const groups = this.definition.bullet.speedGroups;
+                if (groups && groups.length && projectile instanceof Bullet) {
+                    const group = Math.min(groups.length - 1, Math.floor(i / (count / groups.length)));
+                    projectile.scaleSpeed(groups[group] / this.definition.bullet.speed);
+                }
                 if (this.definition.bullet.sides) projectile.physicsData.values.sides = this.definition.bullet.sides;
 
                 if (this.definition.bullet.color) projectile.styleData.values.color = this.definition.bullet.color;
@@ -239,7 +244,9 @@ export default class Barrel extends ObjectEntity {
         this.relationsData.values.team = this.tank.relationsData.values.team;
 
         if (!this.tank.rootParent.deletionAnimation){
-            this.attemptingShot = this.tank.inputs.attemptingShot();
+            this.attemptingShot = this.definition.fireButton === "right"
+                ? this.tank.inputs.attemptingRepel()
+                : this.tank.inputs.attemptingShot();
             this.shootCycle.tick();
         }
 
