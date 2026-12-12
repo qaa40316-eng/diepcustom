@@ -403,7 +403,7 @@ Module.todo.push([() => {
             return buffer;
         })(),
         fetch(`${API_URL}servers`).then(res => res.json()),
-        fetch(`${API_URL}tanks`).then(res => res.json())
+        fetch(`${API_URL}tanks?v=${Date.now()}`, {cache:"no-store"}).then(res => res.json())
     ];
 }, true]);
 
@@ -663,7 +663,7 @@ Module.todo.push([() => {
         },
         // refetches tankdefs & resets them
         reloadTanks: async () => {
-            Module.tankDefinitions = await fetch(`${API_URL}tanks`).then(res => res.json());
+            Module.tankDefinitions = await fetch(`${API_URL}tanks?v=${Date.now()}`, {cache:"no-store"}).then(res => res.json());
             if(Module.tankDefinitionsTable) {
                 for(const tankDef of Module.tankDefinitionsTable) {
                     if(tankDef) Module.exports.free(tankDef);
