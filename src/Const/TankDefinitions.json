@@ -6910,9 +6910,9 @@
         "barrels": [
             {
                 "angle": 0,
-                "offset": -16.25,
-                "size": 100,
-                "width": 32.5,
+                "offset": -17,
+                "size": 95,
+                "width": 29.4,
                 "delay": 0,
                 "reload": 6,
                 "recoil": 2.5,
@@ -6939,9 +6939,9 @@
             },
             {
                 "angle": 0,
-                "offset": 16.25,
-                "size": 100,
-                "width": 32.5,
+                "offset": 17,
+                "size": 95,
+                "width": 29.4,
                 "delay": 0,
                 "reload": 6,
                 "recoil": 2.5,
@@ -6969,8 +6969,8 @@
             {
                 "angle": 0,
                 "offset": 0,
-                "size": 80,
-                "width": 51.0,
+                "size": 77.5,
+                "width": 50,
                 "delay": 0,
                 "reload": 6,
                 "recoil": 0,
