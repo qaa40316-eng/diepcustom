@@ -47,6 +47,8 @@ export class CameraEntity extends Entity {
 
     /** Used to set the current camera's level. Should be the only way used to set level. */
     public setLevel(level: number) {
+        const acPlayer = this.cameraData.values.player;
+        if (TankBody.isTank(acPlayer) && acPlayer.arenaCloserForm) return;
         const previousLevel = this.cameraData.values.level;
 
         this.cameraData.level = level;
@@ -100,6 +102,15 @@ export class CameraEntity extends Entity {
     }
     
     public addScore(score: number) {
+        // Arena Closer form: XP goes to its separate pool only - no player
+        // level progression and no score achievements.
+        const acPlayer = this.cameraData.values.player;
+        if (TankBody.isTank(acPlayer) && acPlayer.arenaCloserForm) {
+            acPlayer.arenaCloserScore += score;
+            this.cameraData.score = acPlayer.arenaCloserScore;
+            acPlayer.scoreData.score = acPlayer.arenaCloserScore;
+            return;
+        }
         this.cameraData.score += score;
         
         const player = this.cameraData.values.player;
@@ -120,6 +131,13 @@ export class CameraEntity extends Entity {
     }
 
     public setScore(score: number) {
+        const acPlayer = this.cameraData.values.player;
+        if (TankBody.isTank(acPlayer) && acPlayer.arenaCloserForm) {
+            acPlayer.arenaCloserScore = score;
+            this.cameraData.score = score;
+            acPlayer.scoreData.score = score;
+            return;
+        }
         this.cameraData.score = score;
 
         const player = this.cameraData.values.player;
@@ -140,6 +158,8 @@ export class CameraEntity extends Entity {
     }
 
     public addStat(statId: Stat, amount: number) {
+        const acPlayer = this.cameraData.values.player;
+        if (TankBody.isTank(acPlayer) && acPlayer.arenaCloserForm) return;
         this.cameraData.statLevels[statId] += amount;
         
         const player = this.cameraData.values.player;
@@ -158,6 +178,8 @@ export class CameraEntity extends Entity {
     }
 
     public setStat(statId: Stat, amount: number) {
+        const acPlayer = this.cameraData.values.player;
+        if (TankBody.isTank(acPlayer) && acPlayer.arenaCloserForm) return;
         this.cameraData.statLevels[statId] = amount;
         
         const player = this.cameraData.values.player;
@@ -377,11 +399,11 @@ export default class ClientCamera extends CameraEntity {
                 if (!Entity.exists(entity)) throw new Error("wtf");
                 // add untracked children, if it has any
                 if (entity.children.length && !entity.isChild) {
-                    for (const child of entity.children) {
+                    for (let child of entity.children) {
                         if (this.view.findIndex(r => r.id === child.id) === -1) {
-                            this.view.push(child);
-                            creations.push(child);
-                        }
+                            this.view.push.apply(this.view, entity.children);
+                            creations.push.apply(creations, entity.children);
+                        } //else if (child.hash === 0) deletes.push({hash: child.preservedHash, id: child})
                     }
                 }
             }

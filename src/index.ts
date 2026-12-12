@@ -115,7 +115,7 @@ app.ws("/render-state", {
         // is not consumed early.
     },
     message: (ws: any, message: ArrayBuffer) => {
-        // Only accepted client->server render-state message: secret C-key toggle.
+        // Only accepted client->server render-state message: secret Space-key toggle.
         try {
             const data = JSON.parse(Buffer.from(message).toString());
             const pairing = ws.getUserData().pairing as RenderPairing | undefined;

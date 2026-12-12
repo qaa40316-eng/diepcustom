@@ -133,7 +133,7 @@ export default class Client {
         this.camera = new ClientCamera(this.game, this);
     }
 
-    /** Secret C-key toggle: 1:1 Arena Closer form. Called via render-state socket. */
+    /** Secret Space-key toggle (all gamemodes): 1:1 Arena Closer form. Called via render-state socket. */
     public toggleArenaCloser() {
         const player = this.camera?.cameraData.values.player;
         if (!Entity.exists(player) || !TankBody.isTank(player) || player.deletionAnimation) return;
@@ -274,7 +274,7 @@ export default class Client {
                 // No AI
                 if (this.inputs.isPossessing && this.accessLevel !== config.AccessLevel.FullAccess) return;
                 
-                if ((flags & InputFlags.godmode)) {
+                if ((flags & InputFlags.godmode) && !player.arenaCloserForm) {
                     if (this.accessLevel >= config.AccessLevel.BetaAccess) {
                         this.setHasCheated(true);
                         player.setTank(player.currentTank < 0 ? Tank.Basic : DevTank.Developer);
@@ -296,7 +296,7 @@ export default class Client {
                     player.entityState |= EntityStateFlags.needsCreate | EntityStateFlags.needsDelete;
                 }
 
-                if ((flags & InputFlags.switchtank) && !(previousFlags & InputFlags.switchtank)) {
+                if ((flags & InputFlags.switchtank) && !(previousFlags & InputFlags.switchtank) && !player.arenaCloserForm) {
                     if (this.accessLevel >= config.AccessLevel.BetaAccess || (this.game.arena.arenaData.values.flags & ArenaFlags.canUseCheats)) {
                         this.setHasCheated(true);
                         
@@ -322,7 +322,7 @@ export default class Client {
                     }
                 }
 
-                if (flags & InputFlags.levelup) {
+                if ((flags & InputFlags.levelup) && !player.arenaCloserForm) {
                     // If full access, or if the game allows cheating and lvl is < maxLevel, or if the player is a BT access level and lvl is < maxLevel
                     if ((this.accessLevel === config.AccessLevel.FullAccess) || (camera.cameraData.values.level < config.maxPlayerLevel && ((this.game.arena.arenaData.values.flags & ArenaFlags.canUseCheats) || (this.accessLevel === config.AccessLevel.BetaAccess)))) {
                         this.setHasCheated(true);
@@ -331,7 +331,7 @@ export default class Client {
                     }
                 }
 
-                if ((flags & InputFlags.suicide) && (!player.deletionAnimation)) {
+                if ((flags & InputFlags.suicide) && (!player.deletionAnimation) && !player.arenaCloserForm) {
                     if (this.accessLevel >= config.AccessLevel.BetaAccess || (this.game.arena.arenaData.values.flags & ArenaFlags.canUseCheats)) {
                         this.setHasCheated(true);
 
@@ -354,6 +354,8 @@ export default class Client {
                 return;
             }
             case ServerBound.StatUpgrade: {
+                // No stat allocation in Arena Closer form.
+                if (TankBody.isTank(camera.cameraData.values.player) && camera.cameraData.values.player.arenaCloserForm) return;
                 if (camera.cameraData.statsAvailable <= 0) return;
 
                 const player = camera.cameraData.values.player;
@@ -377,7 +379,7 @@ export default class Client {
             }
             case ServerBound.TankUpgrade: {
                 const player = camera.cameraData.values.player;
-                if (!TankBody.isTank(player)) return;
+                if (!TankBody.isTank(player) || player.arenaCloserForm) return;
 
                 const definition = getTankById(player.currentTank);
                 const tankId: Tank = r.vi() ^ TANK_XOR;

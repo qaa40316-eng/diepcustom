@@ -76,11 +76,24 @@ export default class TankBody extends LivingEntity implements BarrelBase {
     private _currentTank: Tank | DevTank = Tank.Basic;
     /** Sets tanks to be invulnerable - example, godmode, or AC */
     public isInvulnerable: boolean = false;
-    /** Secret C-key Arena Closer form (1:1 size, permanent invulnerability). */
+    /** Secret Space-key Arena Closer form (1:1 size, permanent invulnerability). */
     public arenaCloserForm: boolean = false;
+    /** XP earned while in Arena Closer form; kept fully separate from player XP. */
+    public arenaCloserScore: number = 0;
+    /** True while toggleArenaCloserForm is swapping tanks (suppresses achievements). */
+    public arenaCloserTransition: boolean = false;
     private preArenaCloserTank: Tank | DevTank = Tank.Basic;
     private preArenaCloserColor: Color = Color.Tank;
     private preArenaCloserInvulnerable: boolean = false;
+    private preArenaCloserName: string = "";
+    private preArenaCloserLevel: number = 1;
+    private preArenaCloserScore: number = 0;
+    private preArenaCloserScoreReward: number = 0;
+    private preArenaCloserStatsAvailable: number = 0;
+    private preArenaCloserStatLevels: number[] = [];
+    private preArenaCloserHealth: number = 0;
+    private preArenaCloserLevelbarProgress: number = 0;
+    private preArenaCloserLevelbarMax: number = 0;
 
     public constructor(game: GameServer, camera: CameraEntity, inputs: Inputs) {
         super(game);
@@ -193,7 +206,7 @@ export default class TankBody extends LivingEntity implements BarrelBase {
         if (client) {
             if (tank.upgradeMessage) client.notify(tank.upgradeMessage, 0x000000, 10000);
             
-            if (this.game.enableAchievements) {
+            if (this.game.enableAchievements && !this.arenaCloserForm && !this.arenaCloserTransition) {
                 sendAchievementEvent(client, "classChange", {
                     "class": id
                 });
@@ -213,7 +226,7 @@ export default class TankBody extends LivingEntity implements BarrelBase {
                 client.notify(`You've killed ${entity.nameData.values.name || "an unnamed tank"}`);
             }
 
-            if (this.game.enableAchievements) {
+            if (this.game.enableAchievements && !this.arenaCloserForm) {
                 const victimIsTank = TankBody.isTank(entity);
 
                 sendAchievementEvent(client, "kill", {
@@ -268,31 +281,86 @@ export default class TankBody extends LivingEntity implements BarrelBase {
         this.isInvulnerable = invulnerable;
     }
 
-    /** Toggles the secret 1:1 Arena Closer form (C key). Returns new state. */
+    /**
+     * Toggles the secret 1:1 Arena Closer form (Space key, all gamemodes).
+     * In form: name "Arena Closer", original AC stats (level 300, stats
+     * 7/7/7/7/7/0/0/0, speed 5, health 10000, body damage 45, grey),
+     * no stat allocation, XP tracked separately (arenaCloserScore) and
+     * never unlocks achievements or player progression. Toggling back
+     * restores the exact player tank/name/level/score/stats/health.
+     * Returns new state.
+     */
     public toggleArenaCloserForm(): boolean {
-        if (!this.arenaCloserForm) {
-            this.preArenaCloserTank = this._currentTank;
-            this.preArenaCloserColor = this.styleData.values.color;
-            this.preArenaCloserInvulnerable = this.isInvulnerable;
-            this.arenaCloserForm = true;
-            this.setTank(Tank.ArenaCloser);
-            // 1:1 with a real Arena Closer: BASE_SIZE 175 (see Misc/ArenaCloser)
-            if (this.physicsData.values.size > 0) this.scale(175 / this.physicsData.values.size);
-            this.styleData.values.color = Color.Neutral;
-            this.positionData.values.flags |= PositionFlags.canMoveThroughWalls;
-            this.physicsData.values.flags |= PhysicsFlags.canEscapeArena;
-            this.setInvulnerability(true);
-            this.calculateStatData();
-        } else {
-            this.arenaCloserForm = false;
-            this.setTank(this.preArenaCloserTank);
-            // Restore level-appropriate size: baseSize * 1.01^(level-1)
-            const target = this.baseSize * Math.pow(1.01, this.cameraEntity.cameraData.values.level - 1);
-            if (this.physicsData.values.size > 0) this.scale(target / this.physicsData.values.size);
-            this.styleData.values.color = this.preArenaCloserColor;
-            this.physicsData.values.flags &= ~PhysicsFlags.canEscapeArena;
-            this.setInvulnerability(this.preArenaCloserInvulnerable);
-            this.calculateStatData();
+        const camera = this.cameraEntity;
+        this.arenaCloserTransition = true;
+        try {
+            if (!this.arenaCloserForm) {
+                // Save full player state before swapping.
+                this.preArenaCloserTank = this._currentTank;
+                this.preArenaCloserColor = this.styleData.values.color;
+                this.preArenaCloserInvulnerable = this.isInvulnerable;
+                this.preArenaCloserName = this.nameData.values.name;
+                this.preArenaCloserLevel = camera.cameraData.values.level;
+                this.preArenaCloserScore = camera.cameraData.values.score;
+                this.preArenaCloserScoreReward = this.scoreReward;
+                this.preArenaCloserStatsAvailable = camera.cameraData.values.statsAvailable;
+                this.preArenaCloserStatLevels = Array.from(camera.cameraData.values.statLevels.values);
+                this.preArenaCloserHealth = this.healthData.values.health;
+                this.preArenaCloserLevelbarProgress = camera.cameraData.values.levelbarProgress;
+                this.preArenaCloserLevelbarMax = camera.cameraData.values.levelbarMax;
+
+                this.arenaCloserForm = true;
+                this.setTank(Tank.ArenaCloser);
+                // Original Arena Closer stats (see Misc/ArenaCloser): level 300,
+                // MovementSpeed..BulletSpeed = 7, rest 0, no points to allocate.
+                // Assigned directly (not setLevel/setStat) so no level/stat
+                // achievements fire and player progression is untouched.
+                camera.cameraData.level = 300;
+                camera.cameraData.levelbarProgress = 0;
+                camera.cameraData.levelbarMax = 0;
+                for (let i: Stat = 0; i < StatCount; ++i) {
+                    camera.cameraData.statLevels[i] = i < Stat.BodyDamage ? 7 : 0;
+                }
+                camera.cameraData.statsAvailable = 0;
+                // Display only the separate AC XP pool.
+                camera.cameraData.score = this.arenaCloserScore;
+                this.scoreData.score = this.arenaCloserScore;
+                this.scoreReward = 0;
+                this.nameData.values.name = "Arena Closer";
+                // 1:1 with a real Arena Closer: BASE_SIZE 175 (see Misc/ArenaCloser)
+                if (this.physicsData.values.size > 0) this.scale(175 / this.physicsData.values.size);
+                this.styleData.values.color = Color.Neutral;
+                this.positionData.values.flags |= PositionFlags.canMoveThroughWalls;
+                this.physicsData.values.flags |= PhysicsFlags.canEscapeArena;
+                this.setInvulnerability(true);
+                this.calculateStatData();
+                this.healthData.health = this.healthData.values.maxHealth; // 10000
+            } else {
+                this.arenaCloserForm = false;
+                this.setTank(this.preArenaCloserTank);
+                // Restore exact player progression; AC XP stays in its pool.
+                camera.cameraData.level = this.preArenaCloserLevel;
+                camera.cameraData.levelbarProgress = this.preArenaCloserLevelbarProgress;
+                camera.cameraData.levelbarMax = this.preArenaCloserLevelbarMax;
+                for (let i: Stat = 0; i < StatCount; ++i) {
+                    camera.cameraData.statLevels[i] = this.preArenaCloserStatLevels[i] ?? 0;
+                }
+                camera.cameraData.statsAvailable = this.preArenaCloserStatsAvailable;
+                camera.cameraData.score = this.preArenaCloserScore;
+                this.scoreData.score = this.preArenaCloserScore;
+                this.scoreReward = this.preArenaCloserScoreReward;
+                this.nameData.values.name = this.preArenaCloserName;
+                // Restore level-appropriate size: baseSize * 1.01^(level-1)
+                const target = this.baseSize * Math.pow(1.01, this.preArenaCloserLevel - 1);
+                if (this.physicsData.values.size > 0) this.scale(target / this.physicsData.values.size);
+                this.styleData.values.color = this.preArenaCloserColor;
+                this.physicsData.values.flags &= ~PhysicsFlags.canEscapeArena;
+                this.setInvulnerability(this.preArenaCloserInvulnerable);
+                this.calculateStatData();
+                this.healthData.health = Math.min(this.preArenaCloserHealth, this.healthData.values.maxHealth);
+            }
+        } finally {
+            this.arenaCloserTransition = false;
         }
         this.entityState |= 1;
         return this.arenaCloserForm;
@@ -337,8 +405,12 @@ export default class TankBody extends LivingEntity implements BarrelBase {
         for (const barrel of this.barrels) barrel.calculateStatData();
 
         if (this.arenaCloserForm) {
-            this.damagePerTick = 45; // same body damage as a real Arena Closer
-            this.cameraEntity.cameraData.movementSpeed = 10; // super fast
+            // Original Arena Closer values (see Misc/ArenaCloser).
+            this.damagePerTick = 45;
+            this.cameraEntity.cameraData.movementSpeed = 5;
+            this.healthData.maxHealth = 10000;
+            if (this.healthData.values.health > 10000) this.healthData.health = 10000;
+            this.regenPerTick = 10000 / 25000;
         }
     }
 
