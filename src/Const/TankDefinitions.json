@@ -7157,13 +7157,13 @@
             {
                 "angle": 0,
                 "offset": 0,
-                "size": 87.5,
+                "size": 95,
                 "width": 42.5,
                 "delay": 0,
                 "reload": 4,
                 "recoil": 3,
                 "isTrapezoid": true,
-                "trapezoidDirection": 3.141592653589793,
+                "trapezoidDirection": 0,
                 "addon": null,
                 "bullet": {
                     "type": "firework",
@@ -7203,13 +7203,13 @@
             {
                 "angle": 0,
                 "offset": 0,
-                "size": 72,
+                "size": 65,
                 "width": 57.5,
                 "delay": 0,
                 "reload": 4,
                 "recoil": 0,
                 "isTrapezoid": true,
-                "trapezoidDirection": 0,
+                "trapezoidDirection": 3.141592653589793,
                 "addon": null,
                 "bullet": {
                     "type": "bullet",
