@@ -38,12 +38,12 @@ export default class Hexagon extends AbstractShape {
         this.nameData.values.name = "Hexagon";
 
         this.healthData.values.health = this.healthData.values.maxHealth = 1500;
-        this.physicsData.values.size = 110 * Math.SQRT1_2;
+        this.physicsData.values.size = 100 * Math.SQRT1_2;
         this.physicsData.values.sides = 6;
         this.styleData.values.color = shiny ? Color.Shiny : Color.EnemyHexagon;
 
         this.physicsData.values.absorbtionFactor = 0.25;
-        this.physicsData.values.pushFactor = 11;
+        this.physicsData.values.pushFactor = 10;
 
         this.isShiny = shiny;
 

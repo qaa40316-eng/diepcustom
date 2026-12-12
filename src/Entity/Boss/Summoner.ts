@@ -32,7 +32,7 @@ const SummonerSpawnerDefinition: BarrelDefinition = {
     size: 135,
     width: 71.4,
     delay: 0,
-    reload: 0.36,
+    reload: 0.6, // Custom_Pack reloadMultiplier
     recoil: 1,
     isTrapezoid: true,
     trapezoidDirection: 0,
@@ -44,7 +44,7 @@ const SummonerSpawnerDefinition: BarrelDefinition = {
         sizeRatio: 55 * Math.SQRT1_2 / (71.4 / 2),
         health: 12.5,
         damage: 0.56,
-        speed: 1.7,
+        speed: 1.64, // 0.8 speedMultiplier at 7 bullet-speed points
         scatterRate: 1,
         lifeLength: -1,
         absorbtionFactor: 1,

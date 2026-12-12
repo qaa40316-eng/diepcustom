@@ -36,10 +36,10 @@ const MountedTurretDefinition: BarrelDefinition = {
     ...AutoTurretDefinition,
     bullet: {
         ...AutoTurretDefinition.bullet,
-        speed: 2.46,
-        damage: 1.2,
-        health: 5.75,
-        color: Color.Neutral
+        speed: 2.255, // 1.1 at 7 bullet-speed points
+        damage: 1.2, // 0.3 at 7 bullet-damage points
+        health: 6.25, // penetration 1 at 7 points
+        color: Color.EnemyTriangle
     }
 }
 
@@ -52,8 +52,8 @@ const TrapperDefinition: BarrelDefinition = {
     size: 120,
     width: 71.4,
     delay: 0,
-    reload: 5,
-    recoil: 2,
+    reload: 4.5, // Custom_Pack reloadMultiplier
+    recoil: 1,
     isTrapezoid: false,
     trapezoidDirection: 0,
     addon: "trapLauncher",
@@ -61,13 +61,13 @@ const TrapperDefinition: BarrelDefinition = {
     bullet: {
         type: "trap",
         sizeRatio: 0.8,
-        health: 12.5,
-        damage: 4,
-        speed: 5,
+        health: 9.375, // penetration 1.5 at 7 points
+        damage: 4.8, // 1.2 at 7 bullet-damage points
+        speed: 4.1, // 2 at 7 bullet-speed points
         scatterRate: 1,
         lifeLength: 8,
-        absorbtionFactor: 1,
-        color: Color.Neutral
+        absorbtionFactor: 0.4, // pack knockbackMultiplier
+        color: Color.EnemyTriangle
     }
 }
 

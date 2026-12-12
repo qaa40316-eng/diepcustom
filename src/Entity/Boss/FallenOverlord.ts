@@ -33,15 +33,14 @@ export default class FallenOverlord extends AbstractBoss {
 
         this.nameData.values.name = "Fallen Overlord";
 
-        // New Fallen Overlord: max 12 large drones, spawns 4 per ~12 seconds.
-        // Boss reloadTime is 15 * 0.914^7 ~= 8 ticks, so reload 37.5 ~= 300 ticks = 12s per barrel.
-        // Barrels are staggered by delay so drones trickle out instead of bursting.
-        TankDefinitions[Tank.Overlord].barrels.forEach((barrelDefinition, i) => {
-            const def = Object.assign({}, barrelDefinition, { droneCount: 3, reload: 37.5, delay: i * 0.25 });
-            // Boss has no statLevels (cameraData undefined -> 0 pts), so
-            // damagePerTick = 7 * damage = 14, health = 2 * health = 50:
-            // Necromancer-grade damage / high penetration for the 12 large drones.
-            def.bullet = Object.assign({}, def.bullet, { sizeRatio: 1.0, speed: 1.7, damage: 3.5, health: 50 });
+        // Custom_Pack Fallen Overlord: 4 barrels x numDrones 3 = 12 drones,
+        // reloadMultiplier 20, damageMultiplier 0.7, penetrationMultiplier 6,
+        // speedMultiplier 0.72, statLevels 7. Boss has no statLevels in code
+        // (0 pts), so fields compensate: damage x4, health x6.25, speed x2.05.
+        // Actual drone: damagePerTick 19.6, health 75.
+        TankDefinitions[Tank.Overlord].barrels.forEach((barrelDefinition) => {
+            const def = Object.assign({}, barrelDefinition, { droneCount: 3, reload: 20, delay: 0 });
+            def.bullet = Object.assign({}, def.bullet, { sizeRatio: 1.0, speed: 1.476, damage: 2.8, health: 37.5 });
             this.barrels.push(new Barrel(this, def));
         });
 

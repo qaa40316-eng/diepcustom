@@ -30,7 +30,7 @@ const GuardianSpawnerDefinition: BarrelDefinition = {
     size: 100,
     width: 71.4,
     delay: 0,
-    reload: 0.36,
+    reload: 0.6, // Custom_Pack reloadMultiplier
     recoil: 1,
     isTrapezoid: true,
     trapezoidDirection: 0,
@@ -42,9 +42,9 @@ const GuardianSpawnerDefinition: BarrelDefinition = {
         sizeRatio: 21 / (71.4 / 2),
         health: 12.5,
         damage: 0.56,
-        speed: 1.7,
+        speed: 1.64, // 0.8 speedMultiplier at 7 bullet-speed points
         scatterRate: 1,
-        lifeLength: 1.5,
+        lifeLength: 10 / 3, // pack lifetime 10
         absorbtionFactor: 1
     }
 };

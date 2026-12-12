@@ -29,16 +29,17 @@ import { AIState } from "../AI";
  */
 export default class FallenBooster extends AbstractBoss {
     /** The speed to maintain during movement. */
-    public movementSpeed = 1;
+    public movementSpeed = 1.02; // pack ai floatSpeed
 
     public constructor(game: GameServer) {
         super(game);
 
         this.nameData.values.name = "Fallen Booster";
+        this.damagePerTick = 12; // pack damageOnTouch
         for (const barrelDefinition of TankDefinitions[Tank.Booster].barrels) {
 
             const def = Object.assign({}, barrelDefinition, {});
-            def.bullet = Object.assign({}, def.bullet, { speed: 1.7, health: 6.25, damage:def.bullet.damage * 0.8 });
+            def.bullet = Object.assign({}, def.bullet, { speed: 2.05, health: 6.25, damage: def.bullet.damage * 0.8 }); // pack speed 1 / pen 1 / dmg .2 main, .03 rear, at 7 stat points
             this.barrels.push(new Barrel(this, def));
         }
         this.scale(Math.pow(1.01, 75 - 1)); // Level 75 size

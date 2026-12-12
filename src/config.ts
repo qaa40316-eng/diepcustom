@@ -86,7 +86,7 @@ export const magicNum = (function magicNum(build: string) {
 export const hashGridCellSize: number = 7;
 
 /** Amount of TICKs before the next boss spawn attempt */
-export const bossSpawningInterval = 45 * 60 * tps;
+export const bossSpawningInterval = 16 * tps;
 
 /** Amount of TICKs before the scoreboard update */
 export const scoreboardUpdateInterval = 1 * tps;
@@ -112,5 +112,5 @@ export const unbannableLevelMinimum: AccessLevel = AccessLevel.FullAccess;
 /** Default access level, client's without valid password's will get set to this */
 export const defaultAccessLevel: AccessLevel = AccessLevel.PublicAccess;
 
-/** Maximum level that player tanks can have. Default: 45 */
-export const maxPlayerLevel = 45;
+/** Maximum level that player tanks can have. Default: 60 */
+export const maxPlayerLevel = 60;
