@@ -24,6 +24,7 @@ import Summoner from "../Entity/Boss/Summoner";
 import FallenOverlord from "../Entity/Boss/FallenOverlord";
 import FallenBooster from "../Entity/Boss/FallenBooster";
 import Defender from "../Entity/Boss/Defender";
+import Decade from "../Entity/Boss/Decade";
 
 import { bossSpawningInterval } from "../config";
 import { VectorAbstract } from "../Physics/Vector";
@@ -37,7 +38,7 @@ export default class BossManager {
     /** The current boss spawned into the game */
     public boss: AbstractBoss | null = null;
     /** A random boss will be selected out of these. */
-    public bossClasses: typeof AbstractBoss[] = [Guardian, Summoner, FallenOverlord, FallenBooster, Defender];
+    public bossClasses: typeof AbstractBoss[] = [Guardian, Summoner, FallenOverlord, FallenBooster, Defender, Decade];
 
     public constructor(arena: ArenaEntity) {
         this.arena = arena;
