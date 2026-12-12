@@ -31,12 +31,12 @@ import { CameraEntity } from "../../../Native/Camera";
 const GliderBarrelDefinition: BarrelDefinition = {
     angle: Math.PI - 0.305,
     offset: 0,
-    size: 65,
-    width: 22.5,
+    size: 72,
+    width: 37.8,
     delay: 0,
     reload: 0.73,
     recoil: 0,
-    isTrapezoid: false,
+    isTrapezoid: true,
     trapezoidDirection: 0,
     addon: null,
     bullet: {

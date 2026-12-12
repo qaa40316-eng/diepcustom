@@ -7052,7 +7052,7 @@
             {
                 "angle": 0,
                 "offset": 0,
-                "size": 115.2,
+                "size": 103.7,
                 "width": 45,
                 "delay": 0,
                 "reload": 4,
@@ -7074,8 +7074,8 @@
             {
                 "angle": 0,
                 "offset": 0,
-                "size": 96.0,
-                "width": 60,
+                "size": 86.4,
+                "width": 45.0,
                 "delay": 0,
                 "reload": 4,
                 "recoil": 0,
@@ -7157,7 +7157,7 @@
             {
                 "angle": 0,
                 "offset": 0,
-                "size": 121.6,
+                "size": 109.4,
                 "width": 42.5,
                 "delay": 0,
                 "reload": 4,
@@ -7180,8 +7180,8 @@
             {
                 "angle": 0,
                 "offset": 0,
-                "size": 103.4,
-                "width": 57.5,
+                "size": 93.1,
+                "width": 43.1,
                 "delay": 0,
                 "reload": 4,
                 "recoil": 0,
@@ -7203,8 +7203,8 @@
             {
                 "angle": 0,
                 "offset": 0,
-                "size": 85.1,
-                "width": 62.5,
+                "size": 76.6,
+                "width": 46.9,
                 "delay": 0,
                 "reload": 4,
                 "recoil": 0,
