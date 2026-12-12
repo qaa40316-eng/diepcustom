@@ -17,6 +17,7 @@
 */
 
 import * as fs from "fs";
+import { randomBytes } from "crypto";
 import { App, SHARED_COMPRESSOR, WebSocket, WebSocketBehavior } from "uWebSockets.js";
 import Client, { ClientWrapper } from "./Client";
 import * as config from "./config"
@@ -49,13 +50,101 @@ const connections = new Map<string, number>();
 const allClients = new Set<Client>();
 const app = App({});
 
+// Render State Bridge (test): one-time server-issued tokens pairing a game
+// Client with a read-only render-state WebSocket. Tokens are never logged.
+interface RenderPairing {
+    client: Client | null;
+    renderWs: any | null;
+    timer: ReturnType<typeof setInterval> | null;
+    expiry: ReturnType<typeof setTimeout> | null;
+    consumed: boolean;
+    seq: number;
+}
+const renderPairings = new Map<string, RenderPairing>();
+const renderPairingByClient = new Map<Client, RenderPairing>();
+
+function startRenderStream(pairing: RenderPairing) {
+    if (!pairing.client || !pairing.renderWs || pairing.timer) return;
+    pairing.timer = setInterval(() => {
+        const cam: any = (pairing.client as any)?.camera;
+        const player: any = cam?.cameraData?.values?.player;
+        const body: any = player?.rootParent ?? player;
+        if (!body?.positionData?.values) return;
+        try {
+            pairing.renderWs.send(JSON.stringify({
+                tick: ++pairing.seq,
+                tankId: cam.cameraData.values.tank,
+                x: body.positionData.values.x,
+                y: body.positionData.values.y,
+                angle: body.positionData.values.angle,
+                level: cam.cameraData.values.level
+            }));
+        } catch { /* socket closing; close handler cleans up */ }
+    }, 40); // 25/s
+}
+
+function cleanupRenderPairing(token: string | null, pairing: RenderPairing) {
+    if (token) renderPairings.delete(token);
+    if (pairing.client) renderPairingByClient.delete(pairing.client);
+    if (pairing.timer) clearInterval(pairing.timer);
+    if (pairing.expiry) clearTimeout(pairing.expiry);
+    pairing.timer = null;
+    pairing.expiry = null;
+}
+
+app.ws("/render-state", {
+    upgrade: (res: any, req: any, context: any) => { res.upgrade({ token: new URLSearchParams(req.getQuery()).get("token") || "" }, req.getHeader('sec-websocket-key'), req.getHeader('sec-websocket-protocol'), req.getHeader('sec-websocket-extensions'), context); },
+    open: (ws: any) => {
+        const token = ws.getUserData().token as string;
+        const pairing = renderPairings.get(token);
+        // Unknown, expired, already-consumed, or duplicate render socket.
+        if (!pairing || pairing.consumed || pairing.renderWs) return ws.close();
+        pairing.renderWs = ws;
+        ws.getUserData().pairing = pairing;
+        ws.getUserData().token = token;
+        if (pairing.client) {
+            // Game client already bound: consume the token now.
+            pairing.consumed = true;
+            renderPairings.delete(token);
+            if (pairing.expiry) clearTimeout(pairing.expiry);
+            pairing.expiry = null;
+            startRenderStream(pairing);
+        }
+        // Otherwise wait for the game WebSocket to bind; the 30s expiry
+        // timer closes this socket if pairing never completes. The token
+        // is not consumed early.
+    },
+    close: (ws: any) => {
+        const pairing = ws.getUserData().pairing as RenderPairing | undefined;
+        if (!pairing) return;
+        if (pairing.timer) clearInterval(pairing.timer);
+        pairing.timer = null;
+        pairing.renderWs = null;
+        // A consumed pairing ends with its render socket; an unconsumed
+        // one may still be claimed once before expiry.
+        if (pairing.consumed) cleanupRenderPairing(null, pairing);
+    }
+} as any);
+app.get("/render-token", (res: any, req: any) => {
+    res.onAborted(()=>{});
+    const token = randomBytes(32).toString("hex");
+    const pairing: RenderPairing = { client: null, renderWs: null, timer: null, expiry: null, consumed: false, seq: 0 };
+    pairing.expiry = setTimeout(() => {
+        try { pairing.renderWs?.close(); } catch { /* already closed */ }
+        cleanupRenderPairing(token, pairing);
+    }, 30_000);
+    renderPairings.set(token, pairing);
+    res.writeHeader("Cache-Control", "no-store");
+    res.writeHeader("Content-Type", "application/json");
+    res.end(JSON.stringify({ token }));
+});
 app.ws("/*", {
     compression: SHARED_COMPRESSOR,
     sendPingsAutomatically: true,
     maxPayloadLength: config.wssMaxMessageSize,
     idleTimeout: 10,
-    upgrade: (res, req, context) => {
-        res.upgrade({ client: null, ipAddress: "", gamemode: req.getUrl().slice(1) } as ClientWrapper,
+    upgrade: (res: any, req: any, context: any) => {
+        res.upgrade({ client: null, ipAddress: "", gamemode: req.getUrl().slice(1), renderToken: new URLSearchParams(req.getQuery()).get('renderToken')||'' } as any,
             req.getHeader('sec-websocket-key'),
             req.getHeader('sec-websocket-protocol'),
             req.getHeader('sec-websocket-extensions'),
@@ -77,6 +166,19 @@ app.ws("/*", {
         allClients.add(client);
         ws.getUserData().ipAddress = ipAddress;
         ws.getUserData().client = client;
+        const renderToken = (ws.getUserData() as any).renderToken as string;
+        const pairing = renderToken ? renderPairings.get(renderToken) : undefined;
+        if (pairing && !pairing.client && !pairing.consumed) {
+            pairing.client = client;
+            renderPairingByClient.set(client, pairing);
+            if (pairing.renderWs) {
+                pairing.consumed = true;
+                renderPairings.delete(renderToken);
+                if (pairing.expiry) clearTimeout(pairing.expiry);
+                pairing.expiry = null;
+                startRenderStream(pairing);
+            }
+        }
     },
     message: (ws: WebSocket<ClientWrapper>, message, isBinary) => {
         const {client} = ws.getUserData();
@@ -86,6 +188,13 @@ app.ws("/*", {
     close: (ws: WebSocket<ClientWrapper>, code, message) => {
         const {client, ipAddress} = ws.getUserData();
         if (client) {
+            const pairing = renderPairingByClient.get(client);
+            if (pairing) {
+                try { pairing.renderWs?.close(); } catch { /* already closed */ }
+                cleanupRenderPairing(null, pairing);
+                // Also drop any still-unconsumed token entry for this client.
+                for (const [token, entry] of renderPairings) if (entry === pairing) renderPairings.delete(token);
+            }
             connections.set(ipAddress, connections.get(ipAddress) as number - 1);
             client.onClose(code, message);
             allClients.delete(client);

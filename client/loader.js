@@ -29,6 +29,15 @@
     }
 })();
 
+// Render State Bridge (test): fetch a one-time server-issued token early,
+// before the WASM client opens its game WebSocket.
+window.__renderToken = null;
+window.__fetchRenderToken = () => fetch("/render-token", { cache: "no-store" })
+    .then(r => r.ok ? r.json() : null)
+    .then(data => { window.__renderToken = data?.token || null; })
+    .catch(() => { window.__renderToken = null; });
+window.__fetchRenderToken();
+
 // make module globally accessable
 window.Module = {};
 
@@ -1322,7 +1331,17 @@ class ASMConsts {
 
     static createWebSocket(urlPtr) {
         const url = Module.UTF8ToString(urlPtr);
-        const ws = new WebSocket(`ws${location.protocol.slice(4)}//${location.host}/${url.slice(5, url.length - 4)}`);
+        const renderToken = window.__renderToken || "";
+        window.__renderToken = null;
+        window.__fetchRenderToken(); // fresh token for the next connection
+        const ws = new WebSocket(`ws${location.protocol.slice(4)}//${location.host}/${url.slice(5, url.length - 4)}${renderToken ? `?renderToken=${encodeURIComponent(renderToken)}` : ""}`);
+        if (renderToken) {
+            const rs = new WebSocket(`ws${location.protocol.slice(4)}//${location.host}/render-state?token=${encodeURIComponent(renderToken)}`);
+            rs.onmessage = e => console.log('[RenderState]', e.data);
+            rs.onclose = () => console.log('[RenderState] closed');
+        } else {
+            console.log('[RenderState] no token yet; render state unavailable this connection');
+        }
         ws.binaryType = "arraybuffer";
         ws.events = [];
         ws.onopen = function() {
