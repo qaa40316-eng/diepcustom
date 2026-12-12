@@ -32,12 +32,12 @@ import { CameraEntity } from "../../../Native/Camera";
 const LegacyPropellerBarrelDefinition: BarrelDefinition = {
     angle: Math.PI,
     offset: 0,
-    size: 72,
-    width: 24,
-    delay: 0,
-    reload: 8 / 15,
-    recoil: 1.5,
-    isTrapezoid: true,
+    size: 63.921432,
+    width: 35.7, // pack heightMultiplier 0.85 * 42
+    delay: 0.5,
+    reload: 0.5,
+    recoil: 5.6,
+    isTrapezoid: false,
     trapezoidDirection: 0,
     addon: null,
     bullet: {
@@ -45,8 +45,8 @@ const LegacyPropellerBarrelDefinition: BarrelDefinition = {
         health: 0.3,
         damage: 0.6,
         speed: 0.5,
-        scatterRate: 1,
-        lifeLength: 0.25,
+        scatterRate: 0.2,
+        lifeLength: 0.2,
         sizeRatio: 1,
         absorbtionFactor: 1
     }
@@ -80,8 +80,8 @@ const RING_HEALTH = [0.4, 0.4, 0.6, 0.6];
 const FragmentBarrelDefinitions: BarrelDefinition[] = RING_SPEEDS.map((_, ring) => ({
     angle: 0,
     offset: 0,
-    size: 60,
-    width: 42,
+    size: 1,
+    width: 35.7,
     delay: 0,
     reload: 1,
     recoil: 0,
@@ -95,7 +95,7 @@ const FragmentBarrelDefinitions: BarrelDefinition[] = RING_SPEEDS.map((_, ring) 
         speed: 1, // ring speed applied via scaleSpeed in explode() so the +30 base does not dilute it
         scatterRate: 0.5,
         lifeLength: 0.16, // pack lifetime 0.48 / 3
-        sizeRatio: 0.5,
+        sizeRatio: 1,
         absorbtionFactor: 0.25,
         count: 0
     }
@@ -115,8 +115,8 @@ const LEGACY_RING_SPEED = 0.5;
 const LegacyFragmentBarrelDefinition: BarrelDefinition = {
     angle: 0,
     offset: 0,
-    size: 60,
-    width: 42,
+    size: 1,
+    width: 35.7,
     delay: 0,
     reload: 1,
     recoil: 0,
@@ -130,7 +130,7 @@ const LegacyFragmentBarrelDefinition: BarrelDefinition = {
         speed: 1, // ring speed applied via scaleSpeed in explode()
         scatterRate: 0.5,
         lifeLength: 0.16, // pack lifetime 0.48 / 3
-        sizeRatio: 0.7, // bigger bullets than the current Firework fragments (0.5)
+        sizeRatio: 1.4, // bigger single-ring bullets
         absorbtionFactor: 0.25,
         count: 0
     }
@@ -209,13 +209,13 @@ export default class Firework extends Bullet implements BarrelBase {
         }
 
         for (let ring = 0; ring < 4; ring++) {
-            const angleOffset = (ring % 2) * (Math.PI / 6); // adjacent rings offset by 30 degrees
+            const angleOffset = ((ring + 1) % 2) * (Math.PI / 6); // pack: 0.2/0.6 rings offset 30deg // adjacent rings offset by 30 degrees
             for (let i = 0; i < 6; i++) {
                 const angle = angleOffset + (i / 6) * Math.PI * 2;
                 const bullet = new Bullet(this.fragmentBarrels[ring], this, this.tankDefinition, angle);
                 bullet.scaleSpeed(RING_SPEEDS[ring]);
-                bullet.positionData.values.x = x + Math.cos(angle) * RING_RADII[ring];
-                bullet.positionData.values.y = y + Math.sin(angle) * RING_RADII[ring];
+                bullet.positionData.values.x = x;
+                bullet.positionData.values.y = y;
             }
         }
     }

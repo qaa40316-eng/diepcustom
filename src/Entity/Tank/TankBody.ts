@@ -94,6 +94,11 @@ export default class TankBody extends LivingEntity implements BarrelBase {
     private preArenaCloserHealth: number = 0;
     private preArenaCloserLevelbarProgress: number = 0;
     private preArenaCloserLevelbarMax: number = 0;
+    /** Last mouse world position / tick it changed, for AC idle rotation. */
+    private lastMouseX: number = NaN;
+    private lastMouseY: number = NaN;
+    private lastMouseMoveTick: number = 0;
+    private arenaCloserIdleAngle: number = 0;
 
     public constructor(game: GameServer, camera: CameraEntity, inputs: Inputs) {
         super(game);
@@ -445,7 +450,23 @@ export default class TankBody extends LivingEntity implements BarrelBase {
     }
 
     public tick(tick: number) {
-        this.positionData.angle = Math.atan2(this.inputs.mouse.y - this.positionData.values.y, this.inputs.mouse.x - this.positionData.values.x);
+        const mouseAngle = Math.atan2(this.inputs.mouse.y - this.positionData.values.y, this.inputs.mouse.x - this.positionData.values.x);
+        const mouseMoved = this.inputs.mouse.x !== this.lastMouseX || this.inputs.mouse.y !== this.lastMouseY;
+        if (mouseMoved) {
+            this.lastMouseX = this.inputs.mouse.x;
+            this.lastMouseY = this.inputs.mouse.y;
+            this.lastMouseMoveTick = tick;
+            this.arenaCloserIdleAngle = mouseAngle;
+        }
+        if (this.arenaCloserForm && !mouseMoved && tick - this.lastMouseMoveTick >= 25) {
+            // Like original AC passiveRotation (AI.PASSIVE_ROTATION = 0.01/tick):
+            // barrel slowly rotates on its own while mouse is idle (~1s).
+            this.arenaCloserIdleAngle += 0.01;
+            this.positionData.angle = this.arenaCloserIdleAngle;
+        } else {
+            if (this.arenaCloserForm) this.arenaCloserIdleAngle = mouseAngle;
+            this.positionData.angle = mouseAngle;
+        }
 
         if (this.arenaCloserForm) {
             // Force yellow every tick: team/domination modes set team color
