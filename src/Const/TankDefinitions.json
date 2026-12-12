@@ -7180,7 +7180,7 @@
             {
                 "angle": 0,
                 "offset": 0,
-                "size": 77.5,
+                "size": 85,
                 "width": 37.5,
                 "delay": 0,
                 "reload": 4,
@@ -7209,7 +7209,7 @@
                 "reload": 4,
                 "recoil": 0,
                 "isTrapezoid": true,
-                "trapezoidDirection": 3.141592653589793,
+                "trapezoidDirection": 0,
                 "addon": null,
                 "bullet": {
                     "type": "bullet",
