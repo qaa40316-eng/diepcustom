@@ -133,6 +133,14 @@ export default class Client {
         this.camera = new ClientCamera(this.game, this);
     }
 
+    /** Secret C-key toggle: 1:1 Arena Closer form. Called via render-state socket. */
+    public toggleArenaCloser() {
+        const player = this.camera?.cameraData.values.player;
+        if (!Entity.exists(player) || !TankBody.isTank(player) || player.deletionAnimation) return;
+        const on = player.toggleArenaCloserForm();
+        this.notify(on ? "Arena Closer form: ON" : "Arena Closer form: OFF", 0x000000, 3000, "arena_closer_toggle");
+    }
+
     /** Sends data to client. */
     public send(data: Uint8Array) {
         const ws = this.ws;

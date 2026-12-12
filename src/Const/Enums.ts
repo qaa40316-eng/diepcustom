@@ -133,7 +133,8 @@ export const enum Tank {
     DualBarrel    = 58,
     Glider        = 59,
     Firework      = 60,
-    AutoTank      = 61
+    AutoTank      = 61,
+    Firework2025  = 82
 }
 
 /**

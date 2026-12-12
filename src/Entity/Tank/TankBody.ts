@@ -76,6 +76,11 @@ export default class TankBody extends LivingEntity implements BarrelBase {
     private _currentTank: Tank | DevTank = Tank.Basic;
     /** Sets tanks to be invulnerable - example, godmode, or AC */
     public isInvulnerable: boolean = false;
+    /** Secret C-key Arena Closer form (1:1 size, permanent invulnerability). */
+    public arenaCloserForm: boolean = false;
+    private preArenaCloserTank: Tank | DevTank = Tank.Basic;
+    private preArenaCloserColor: Color = Color.Tank;
+    private preArenaCloserInvulnerable: boolean = false;
 
     public constructor(game: GameServer, camera: CameraEntity, inputs: Inputs) {
         super(game);
@@ -263,6 +268,36 @@ export default class TankBody extends LivingEntity implements BarrelBase {
         this.isInvulnerable = invulnerable;
     }
 
+    /** Toggles the secret 1:1 Arena Closer form (C key). Returns new state. */
+    public toggleArenaCloserForm(): boolean {
+        if (!this.arenaCloserForm) {
+            this.preArenaCloserTank = this._currentTank;
+            this.preArenaCloserColor = this.styleData.values.color;
+            this.preArenaCloserInvulnerable = this.isInvulnerable;
+            this.arenaCloserForm = true;
+            this.setTank(Tank.ArenaCloser);
+            // 1:1 with a real Arena Closer: BASE_SIZE 175 (see Misc/ArenaCloser)
+            if (this.physicsData.values.size > 0) this.scale(175 / this.physicsData.values.size);
+            this.styleData.values.color = Color.Neutral;
+            this.positionData.values.flags |= PositionFlags.canMoveThroughWalls;
+            this.physicsData.values.flags |= PhysicsFlags.canEscapeArena;
+            this.setInvulnerability(true);
+            this.calculateStatData();
+        } else {
+            this.arenaCloserForm = false;
+            this.setTank(this.preArenaCloserTank);
+            // Restore level-appropriate size: baseSize * 1.01^(level-1)
+            const target = this.baseSize * Math.pow(1.01, this.cameraEntity.cameraData.values.level - 1);
+            if (this.physicsData.values.size > 0) this.scale(target / this.physicsData.values.size);
+            this.styleData.values.color = this.preArenaCloserColor;
+            this.physicsData.values.flags &= ~PhysicsFlags.canEscapeArena;
+            this.setInvulnerability(this.preArenaCloserInvulnerable);
+            this.calculateStatData();
+        }
+        this.entityState |= 1;
+        return this.arenaCloserForm;
+    }
+
     /** See LivingEntity.receiveDamage */
     public receiveDamage(source: LivingEntity, amount: number): void {
         if (amount > 0 && this.damageReduction !== 0) {
@@ -300,6 +335,11 @@ export default class TankBody extends LivingEntity implements BarrelBase {
         this.definition.speed * 2.55 * Math.pow(1.07, this.cameraEntity.cameraData.values.statLevels.values[Stat.MovementSpeed]) / Math.pow(1.015, this.cameraEntity.cameraData.values.level - 1);
 
         for (const barrel of this.barrels) barrel.calculateStatData();
+
+        if (this.arenaCloserForm) {
+            this.damagePerTick = 45; // same body damage as a real Arena Closer
+            this.cameraEntity.cameraData.movementSpeed = 10; // super fast
+        }
     }
 
     /** See LivingEntity.onDeath */
@@ -335,7 +375,10 @@ export default class TankBody extends LivingEntity implements BarrelBase {
     public tick(tick: number) {
         this.positionData.angle = Math.atan2(this.inputs.mouse.y - this.positionData.values.y, this.inputs.mouse.x - this.positionData.values.x);
 
-        if (this.isInvulnerable) {
+        if (this.arenaCloserForm) {
+            if (!this.isInvulnerable) this.setInvulnerability(true);
+            if (this.physicsData.values.size !== 175 && this.physicsData.values.size > 0) this.scale(175 / this.physicsData.values.size);
+        } else if (this.isInvulnerable) {
             if (this.game.clients.size !== 1 || this.game.arena.isOpen() === false) {
                 // not for ACs
                 const client = this.cameraEntity.getClient();

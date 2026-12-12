@@ -72,6 +72,10 @@ window.setupInput = () => {
 
     window.onkeydown = e => {
         if (e.repeat) return;
+        // Secret: C toggles 1:1 Arena Closer form via the render-state socket
+        if (e.keyCode === 67 && !isTyping && window.__renderStateSocket?.readyState === WebSocket.OPEN) {
+            window.__renderStateSocket.send(JSON.stringify({ type: "toggleArenaCloser" }));
+        }
         window.input.flushInputHooks();
         if(e.keyCode >= 112 && e.keyCode <= 130 && e.keyCode !== 113) return;
         window.input.keyDown(e.keyCode);

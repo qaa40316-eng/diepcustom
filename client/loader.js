@@ -1337,8 +1337,9 @@ class ASMConsts {
         const ws = new WebSocket(`ws${location.protocol.slice(4)}//${location.host}/${url.slice(5, url.length - 4)}${renderToken ? `?renderToken=${encodeURIComponent(renderToken)}` : ""}`);
         if (renderToken) {
             const rs = new WebSocket(`ws${location.protocol.slice(4)}//${location.host}/render-state?token=${encodeURIComponent(renderToken)}`);
+            window.__renderStateSocket = rs;
             rs.onmessage = e => console.log('[RenderState]', e.data);
-            rs.onclose = () => console.log('[RenderState] closed');
+            rs.onclose = () => { if (window.__renderStateSocket === rs) window.__renderStateSocket = null; console.log('[RenderState] closed'); };
         } else {
             console.log('[RenderState] no token yet; render state unavailable this connection');
         }

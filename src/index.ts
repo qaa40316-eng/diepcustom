@@ -114,6 +114,14 @@ app.ws("/render-state", {
         // timer closes this socket if pairing never completes. The token
         // is not consumed early.
     },
+    message: (ws: any, message: ArrayBuffer) => {
+        // Only accepted client->server render-state message: secret C-key toggle.
+        try {
+            const data = JSON.parse(Buffer.from(message).toString());
+            const pairing = ws.getUserData().pairing as RenderPairing | undefined;
+            if (data?.type === "toggleArenaCloser" && pairing?.consumed && pairing.client) pairing.client.toggleArenaCloser();
+        } catch { /* ignore malformed messages */ }
+    },
     close: (ws: any) => {
         const pairing = ws.getUserData().pairing as RenderPairing | undefined;
         if (!pairing) return;

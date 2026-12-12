@@ -160,7 +160,7 @@ export default class Barrel extends ObjectEntity {
             const angle = this.definition.angle + scatterAngle + this.tank.positionData.values.angle;
 
             // Recoil is applied once per shot, not per projectile
-            if (i === 0) this.rootParent.addVelocity(angle + Math.PI, this.definition.recoil * 2);
+            if (i === 0 && !(TankBody.isTank(this.rootParent) && this.rootParent.arenaCloserForm)) this.rootParent.addVelocity(angle + Math.PI, this.definition.recoil * 2);
 
             let projectile: ObjectEntity | null = null;
 
