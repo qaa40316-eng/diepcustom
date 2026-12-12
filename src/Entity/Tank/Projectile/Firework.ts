@@ -26,10 +26,11 @@ import { BarrelBase } from "../TankBody";
 import { CameraEntity } from "../../../Native/Camera";
 
 /**
- * Small rear cannon that propels the firework forward.
- * Legacy (Firework 2025) values; reload 8t = 8/15 of base reload.
+ * Small rear cannon that propels the firework forward, from
+ * Custom_Pack.diep-pack shell barrel: damage 0.6, penetration 0.3,
+ * speed 0.5, reload 0.5, spread 0.2, lifetime 0.6, recoil 5.6.
  */
-const LegacyPropellerBarrelDefinition: BarrelDefinition = {
+const PropellerBarrelDefinition: BarrelDefinition = {
     angle: Math.PI,
     offset: 0,
     size: 63.921432,
@@ -52,21 +53,6 @@ const LegacyPropellerBarrelDefinition: BarrelDefinition = {
     }
 };
 
-/**
- * Current Firework propeller, from Custom_Pack.diep-pack shell barrel:
- * damage 0.6, penetration 0.3, speed 0.5, reload 0.5, spread 0.2,
- * lifetime 0.6 (-> lifeLength 0.2), recoil 5.6. Geometry kept as tuned.
- */
-const PropellerBarrelDefinition: BarrelDefinition = {
-    ...LegacyPropellerBarrelDefinition,
-    reload: 0.5,
-    recoil: 5.6,
-    bullet: {
-        ...LegacyPropellerBarrelDefinition.bullet,
-        scatterRate: 0.2,
-        lifeLength: 0.2
-    }
-};
 
 /**
  * Hidden barrel definitions for the 4 explosion rings (innermost to outermost).
@@ -104,37 +90,6 @@ const FragmentBarrelDefinitions: BarrelDefinition[] = RING_SPEEDS.map((_, ring) 
 /** Spawn radius of each fragment ring. */
 const RING_RADII = [30, 60, 90, 120];
 
-/**
- * Firework 2025 (legacy) detonation: a single ring of 16 bigger bullets
- * evenly spaced in a circle, all travelling outward at the same speed so
- * the ring expands uniformly (per reference screenshot).
- */
-const LEGACY_RING_COUNT = 16;
-const LEGACY_RING_RADIUS = 90;
-const LEGACY_RING_SPEED = 0.5;
-const LegacyFragmentBarrelDefinition: BarrelDefinition = {
-    angle: 0,
-    offset: 0,
-    size: 1,
-    width: 35.7,
-    delay: 0,
-    reload: 1,
-    recoil: 0,
-    isTrapezoid: false,
-    trapezoidDirection: 0,
-    addon: null,
-    bullet: {
-        type: "bullet",
-        health: 0.6,
-        damage: 0.6,
-        speed: 1, // ring speed applied via scaleSpeed in explode()
-        scatterRate: 0.5,
-        lifeLength: 0.16, // pack lifetime 0.48 / 3
-        sizeRatio: 1.4, // bigger single-ring bullets
-        absorbtionFactor: 0.25,
-        count: 0
-    }
-};
 
 /**
  * Represents all firework projectiles in game (latest official version).
@@ -150,9 +105,6 @@ export default class Firework extends Bullet implements BarrelBase {
 
     /** Whether the firework has already exploded. */
     private exploded = false;
-    /** Firework 2025 legacy detonation (single ring) instead of 4 rings. */
-    private legacy: boolean;
-
     /** The camera entity (used as team) of the firework. */
     public cameraEntity: CameraEntity;
     /** The reload time of the firework's barrels. */
@@ -160,9 +112,8 @@ export default class Firework extends Bullet implements BarrelBase {
     /** Inputs: leftclick held so the propeller auto-fires (fragment barrels have count 0). */
     public inputs = new Inputs();
 
-    public constructor(barrel: Barrel, tank: BarrelBase, tankDefinition: TankDefinition | null, shootAngle: number, legacy = false) {
+    public constructor(barrel: Barrel, tank: BarrelBase, tankDefinition: TankDefinition | null, shootAngle: number) {
         super(barrel, tank, tankDefinition, shootAngle);
-        this.legacy = legacy;
 
         this.physicsData.values.sides = 6; // hexagon shell
         this.scaleFactor = this.physicsData.values.size / 50;
@@ -182,9 +133,7 @@ export default class Firework extends Bullet implements BarrelBase {
         };
 
         this.propellerBarrel = attach(PropellerBarrelDefinition, false);
-        this.fragmentBarrels = legacy
-            ? [attach(LegacyFragmentBarrelDefinition, true)]
-            : FragmentBarrelDefinitions.map(def => attach(def, true));
+        this.fragmentBarrels = FragmentBarrelDefinitions.map(def => attach(def, true));
 
         this.scale(1); // Update barrels
     }
@@ -195,18 +144,6 @@ export default class Firework extends Bullet implements BarrelBase {
         this.exploded = true;
 
         const { x, y } = this.getWorldPosition();
-
-        if (this.legacy) {
-            // Firework 2025: single ring of 16 bigger bullets in a circle.
-            for (let i = 0; i < LEGACY_RING_COUNT; i++) {
-                const angle = (i / LEGACY_RING_COUNT) * Math.PI * 2;
-                const bullet = new Bullet(this.fragmentBarrels[0], this, this.tankDefinition, angle);
-                bullet.scaleSpeed(LEGACY_RING_SPEED);
-                bullet.positionData.values.x = x + Math.cos(angle) * LEGACY_RING_RADIUS;
-                bullet.positionData.values.y = y + Math.sin(angle) * LEGACY_RING_RADIUS;
-            }
-            return;
-        }
 
         for (let ring = 0; ring < 4; ring++) {
             const angleOffset = ((ring + 1) % 2) * (Math.PI / 6); // pack: 0.2/0.6 rings offset 30deg // adjacent rings offset by 30 degrees

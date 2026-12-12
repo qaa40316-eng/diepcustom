@@ -177,9 +177,6 @@ export default class Barrel extends ObjectEntity {
                 case "firework":
                     projectile = new Firework(this, this.tank, tankDefinition, angle);
                     break;
-                case "firework2025":
-                    projectile = new Firework(this, this.tank, tankDefinition, angle, true);
-                    break;
                 case "bullet": {
                     projectile = new Bullet(this, this.tank, tankDefinition, angle);
 
