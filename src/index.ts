@@ -49,13 +49,20 @@ const connections = new Map<string, number>();
 const allClients = new Set<Client>();
 const app = App({});
 
+const renderTokens = new Map<string, Client>();
+app.ws("/render-state", {
+    upgrade: (res: any, req: any, context: any) => { res.upgrade({ token: new URLSearchParams(req.getQuery()).get("token") || "" }, req.getHeader('sec-websocket-key'), req.getHeader('sec-websocket-protocol'), req.getHeader('sec-websocket-extensions'), context); },
+    open: (ws: any) => { const client = renderTokens.get(ws.getUserData().token); if (!client) return ws.close(); renderTokens.delete(ws.getUserData().token); ws.getUserData().client = client; if((ws.getUserData() as any).renderToken) renderTokens.set((ws.getUserData() as any).renderToken, client); ws.getUserData().timer = setInterval(() => { const cam:any=(client as any).camera; const tank=cam?.cameraData?.values?.tank; const body=cam?.body; if (body) ws.send(JSON.stringify({tick: Date.now(), tankId: tank, x: body.positionData.values.x, y: body.positionData.values.y, angle: body.positionData.values.angle, level: cam.cameraData.values.level})); }, 40); },
+    close: (ws: any) => clearInterval(ws.getUserData().timer)
+} as any);
+app.get("/render-token", (res: any, req: any) => { res.onAborted(()=>{}); const token = Math.random().toString(36).slice(2)+Date.now().toString(36); res.end(JSON.stringify({token})); });
 app.ws("/*", {
     compression: SHARED_COMPRESSOR,
     sendPingsAutomatically: true,
     maxPayloadLength: config.wssMaxMessageSize,
     idleTimeout: 10,
-    upgrade: (res, req, context) => {
-        res.upgrade({ client: null, ipAddress: "", gamemode: req.getUrl().slice(1) } as ClientWrapper,
+    upgrade: (res: any, req: any, context: any) => {
+        res.upgrade({ client: null, ipAddress: "", gamemode: req.getUrl().slice(1), renderToken: new URLSearchParams(req.getQuery()).get('renderToken')||'' } as any,
             req.getHeader('sec-websocket-key'),
             req.getHeader('sec-websocket-protocol'),
             req.getHeader('sec-websocket-extensions'),
@@ -76,7 +83,7 @@ app.ws("/*", {
         const client = new Client(ws, game);
         allClients.add(client);
         ws.getUserData().ipAddress = ipAddress;
-        ws.getUserData().client = client;
+        ws.getUserData().client = client; if((ws.getUserData() as any).renderToken) renderTokens.set((ws.getUserData() as any).renderToken, client);
     },
     message: (ws: WebSocket<ClientWrapper>, message, isBinary) => {
         const {client} = ws.getUserData();

@@ -1322,7 +1322,7 @@ class ASMConsts {
 
     static createWebSocket(urlPtr) {
         const url = Module.UTF8ToString(urlPtr);
-        const ws = new WebSocket(`ws${location.protocol.slice(4)}//${location.host}/${url.slice(5, url.length - 4)}`);
+        const ws = new WebSocket(`ws${location.protocol.slice(4)}//${location.host}/${url.slice(5, url.length - 4)}?renderToken=${window.__renderToken||''}`); if(window.__renderToken){const rs=new WebSocket(`ws${location.protocol.slice(4)}//${location.host}/render-state?token=${window.__renderToken}`); rs.onmessage=e=>console.log('[RenderState]',e.data);}
         ws.binaryType = "arraybuffer";
         ws.events = [];
         ws.onopen = function() {
