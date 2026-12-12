@@ -29,14 +29,14 @@ import { CameraEntity } from "../../../Native/Camera";
  * Barrel definition for the glider missile's rear barrels.
  */
 const GliderBarrelDefinition: BarrelDefinition = {
-    angle: Math.PI - 0.61,
+    angle: Math.PI - 0.305,
     offset: 0,
-    size: 72,
-    width: 37.8,
+    size: 65,
+    width: 22.5,
     delay: 0,
     reload: 0.73,
     recoil: 0,
-    isTrapezoid: true,
+    isTrapezoid: false,
     trapezoidDirection: 0,
     addon: null,
     bullet: {
@@ -80,7 +80,7 @@ export default class Glider extends Bullet implements BarrelBase {
 
         const definitions = [
             GliderBarrelDefinition,
-            { ...GliderBarrelDefinition, angle: Math.PI + 0.61 }
+            { ...GliderBarrelDefinition, angle: Math.PI + 0.305 }
         ];
 
         for (const definition of definitions) {
