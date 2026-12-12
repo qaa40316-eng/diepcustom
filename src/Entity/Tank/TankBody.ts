@@ -329,7 +329,7 @@ export default class TankBody extends LivingEntity implements BarrelBase {
                 this.nameData.values.name = "Arena Closer";
                 // 1:1 with a real Arena Closer: BASE_SIZE 175 (see Misc/ArenaCloser)
                 if (this.physicsData.values.size > 0) this.scale(175 / this.physicsData.values.size);
-                this.styleData.values.color = Color.Neutral;
+                this.styleData.color = Color.Neutral;
                 this.positionData.values.flags |= PositionFlags.canMoveThroughWalls;
                 this.physicsData.values.flags |= PhysicsFlags.canEscapeArena;
                 this.setInvulnerability(true);
@@ -353,7 +353,7 @@ export default class TankBody extends LivingEntity implements BarrelBase {
                 // Restore level-appropriate size: baseSize * 1.01^(level-1)
                 const target = this.baseSize * Math.pow(1.01, this.preArenaCloserLevel - 1);
                 if (this.physicsData.values.size > 0) this.scale(target / this.physicsData.values.size);
-                this.styleData.values.color = this.preArenaCloserColor;
+                this.styleData.color = this.preArenaCloserColor;
                 this.physicsData.values.flags &= ~PhysicsFlags.canEscapeArena;
                 this.setInvulnerability(this.preArenaCloserInvulnerable);
                 this.calculateStatData();
@@ -448,6 +448,9 @@ export default class TankBody extends LivingEntity implements BarrelBase {
         this.positionData.angle = Math.atan2(this.inputs.mouse.y - this.positionData.values.y, this.inputs.mouse.x - this.positionData.values.x);
 
         if (this.arenaCloserForm) {
+            // Force yellow every tick: team/domination modes set team color
+            // via TeamEntity.setTeam; setter marks style dirty for client.
+            this.styleData.color = Color.Neutral;
             if (!this.isInvulnerable) this.setInvulnerability(true);
             if (this.physicsData.values.size !== 175 && this.physicsData.values.size > 0) this.scale(175 / this.physicsData.values.size);
         } else if (this.isInvulnerable) {
