@@ -11,3 +11,5 @@ services:
         value: production
       - key: SERVER_INFO
         value: friends
+      - key: DEV_PASSWORD_HASH
+        sync: false
