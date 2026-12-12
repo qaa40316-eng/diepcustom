@@ -105,7 +105,7 @@ const FragmentBarrelDefinitions: BarrelDefinition[] = RING_SPEEDS.map((_, ring) 
 const RING_RADII = [30, 60, 90, 120];
 
 /**
- * Firework 2025 (legacy) detonation: a single ring of 18 small bullets
+ * Firework 2025 (legacy) detonation: a single ring of 16 bigger bullets
  * evenly spaced in a circle, all travelling outward at the same speed so
  * the ring expands uniformly (per reference screenshot).
  */
@@ -128,10 +128,10 @@ const LegacyFragmentBarrelDefinition: BarrelDefinition = {
         health: 0.6,
         damage: 0.6,
         speed: 1, // ring speed applied via scaleSpeed in explode()
-        scatterRate: 0,
-        lifeLength: 0.8,
-        sizeRatio: 0.35, // smaller bullets than the current Firework fragments
-        absorbtionFactor: 1,
+        scatterRate: 0.5,
+        lifeLength: 0.16, // pack lifetime 0.48 / 3
+        sizeRatio: 0.7, // bigger bullets than the current Firework fragments (0.5)
+        absorbtionFactor: 0.25,
         count: 0
     }
 };
@@ -181,7 +181,7 @@ export default class Firework extends Bullet implements BarrelBase {
             return b;
         };
 
-        this.propellerBarrel = attach(legacy ? LegacyPropellerBarrelDefinition : PropellerBarrelDefinition, false);
+        this.propellerBarrel = attach(PropellerBarrelDefinition, false);
         this.fragmentBarrels = legacy
             ? [attach(LegacyFragmentBarrelDefinition, true)]
             : FragmentBarrelDefinitions.map(def => attach(def, true));
@@ -197,7 +197,7 @@ export default class Firework extends Bullet implements BarrelBase {
         const { x, y } = this.getWorldPosition();
 
         if (this.legacy) {
-            // Firework 2025: single ring of 18 small bullets in a circle.
+            // Firework 2025: single ring of 16 bigger bullets in a circle.
             for (let i = 0; i < LEGACY_RING_COUNT; i++) {
                 const angle = (i / LEGACY_RING_COUNT) * Math.PI * 2;
                 const bullet = new Bullet(this.fragmentBarrels[0], this, this.tankDefinition, angle);
