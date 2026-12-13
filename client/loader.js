@@ -68,6 +68,22 @@
     // picked the candidate nearest "1.2m" (e.g. another 1.195m player ->
     // "1.20m") over the real 1.18m Arena Closer under the text.
     let lastNameDraw = null;
+    // Every known-name draw this frame (name + point + time). WASM may
+    // draw a leaderboard row's name and score as SEPARATE fillText
+    // calls ("Arena Closer" then "- 1.0m"), and it animates/counts the
+    // displayed score toward the real value, so any score text that
+    // fails exact name matching falls back to padding the animated
+    // WASM value -- which lags seconds behind after an AC XP jump
+    // ("wait a bit and it updates"). Tracking all recent name draws
+    // lets score text match the name drawn on the same row (leaderboard)
+    // or right above it (above-tank), bypassing the WASM animation.
+    const recentNameDraws = [];
+    // Render-state scores are only "live" while the stream is fresh;
+    // a stalled socket must not freeze an old exact value on screen.
+    const livePlayers = () => (performance.now() - (window.__renderStateAt || 0) < 1000
+        && Array.isArray(window.__playerScores)) ? window.__playerScores : [];
+    const liveScoreboard = () => (performance.now() - (window.__renderStateAt || 0) < 1000
+        && Array.isArray(window.__scoreboardScores)) ? window.__scoreboardScores : [];
     const knownNames = () => {
         const names = new Set();
         for (const list of [window.__playerScores, window.__scoreboardScores])
@@ -78,9 +94,8 @@
     const formatScore = (text, point) => {
         if (typeof text !== "string" || !/\d\.\dm\b/.test(text)) return text;
         return text.replace(/(\d+)\.(\d)m\b/g, (match, int, dec) => {
-            const entries = Array.isArray(window.__scoreboardScores)
-                ? window.__scoreboardScores.filter(e => e && typeof e.score === "number" && approxMatches(e.score, int, dec))
-                : [];
+            const entries = liveScoreboard()
+                .filter(e => e && typeof e.score === "number" && approxMatches(e.score, int, dec));
             // Leaderboard text ("Name - 1.0m"): prefer the live player
             // score over the scoreboard snapshot. The snapshot now
             // refreshes every server tick, but it and the WASM text
@@ -113,13 +128,11 @@
                     Math.abs(e.score - shown) < Math.abs(best.score - shown) ? e : best).score;
             };
             if (!/^\s*\d+\.\dm\s*$/.test(text)) {
-                const liveScore = pickByName(
-                    Array.isArray(window.__playerScores) ? window.__playerScores : []);
+                const liveScore = pickByName(livePlayers());
                 if (liveScore !== null) return formatMillions(liveScore);
                 // No live list yet: snapshot by name, same no-hard-gate
                 // rule (snapshot values are current server scores).
-                const snapshotScore = pickByName(
-                    Array.isArray(window.__scoreboardScores) ? window.__scoreboardScores : []);
+                const snapshotScore = pickByName(liveScoreboard());
                 if (snapshotScore !== null) return formatMillions(snapshotScore);
             }
             if (/^\s*\d+\.\dm\s*$/.test(text) && lastNameDraw
@@ -133,7 +146,7 @@
                 // identity, and AC-form XP jumps cross buckets before
                 // the WASM text catches up. Bucket match only breaks
                 // ties between same-name players.
-                const named = (Array.isArray(window.__playerScores) ? window.__playerScores : [])
+                const named = livePlayers()
                     .filter(e => e && e.name === lastNameDraw.name
                         && typeof e.score === "number" && e.score >= 1e6);
                 if (named.length > 0) {
@@ -148,6 +161,45 @@
                     && window.__ownScore >= 1e6)
                     return formatMillions(window.__ownScore);
             }
+            if (!livePlayers().some(e => e && e.name && text.includes(e.name))) {
+                // Score text with no name inside it: leaderboard rows may
+                // draw name and score separately ("- 1.0m" right of the
+                // name, same row), above-tank score sits below the name.
+                // Match the nearest recent name draw by geometry and use
+                // that player's live score directly (no bucket gate --
+                // the WASM text is its animated/counting value and lags
+                // AC XP jumps; padding it was the remaining delay).
+                const now = performance.now();
+                let best = null;
+                for (const d of recentNameDraws) {
+                    if (now - d.at > 150) continue;
+                    let dist = 0;
+                    if (point && d.point) {
+                        const dx = point.x - d.point.x;
+                        const dy = point.y - d.point.y;
+                        const sameRow = Math.abs(dy) < 30 && dx > -80 && dx < 800;
+                        const belowName = dy >= -20 && dy < 250 && Math.abs(dx) < 250;
+                        if (!sameRow && !belowName) continue;
+                        dist = Math.abs(dx) + Math.abs(dy) * 2;
+                    }
+                    if (!best || dist < best.dist) best = { name: d.name, dist };
+                }
+                if (best) {
+                    const named = livePlayers().filter(e => e && e.name === best.name
+                        && typeof e.score === "number" && e.score >= 1e6);
+                    if (named.length > 0) {
+                        const inBucket = named.filter(e => approxMatches(e.score, int, dec));
+                        const pool = inBucket.length > 0 ? inBucket : named;
+                        const shown = parseFloat(`${int}.${dec}`) * 1e6;
+                        return formatMillions(pool.reduce((b, e) =>
+                            Math.abs(e.score - shown) < Math.abs(b.score - shown) ? e : b).score);
+                    }
+                    if (best.name === window.__ownName
+                        && typeof window.__ownScore === "number" && window.__ownScore >= 1e6
+                        && performance.now() - (window.__renderStateAt || 0) < 1000)
+                        return formatMillions(window.__ownScore);
+                }
+            }
             if (/^\s*\d+\.\dm\s*$/.test(text)) {
                 // Standalone above-tank score: no name to match and own
                 // score did not fit, so take the live player score
@@ -157,9 +209,8 @@
                 // 0.99m above a tank whose leaderboard already read
                 // 1.02m. Fall back to snapshot entries only when no
                 // live list has arrived yet.
-                const live = Array.isArray(window.__playerScores)
-                    ? window.__playerScores.filter(e => e && typeof e.score === "number" && approxMatches(e.score, int, dec))
-                    : [];
+                const live = livePlayers()
+                    .filter(e => e && typeof e.score === "number" && approxMatches(e.score, int, dec));
                 const pool = live.length > 0 ? live : entries;
                 if (pool.length > 0) {
                     const shown = parseFloat(`${int}.${dec}`) * 1e6;
@@ -183,8 +234,14 @@
                 point = m ? { x: m.a * x + m.c * y + m.e, y: m.b * x + m.d * y + m.f } : { x, y };
             } catch { /* point stays null; name timing still applies */ }
             if (typeof text === "string" && !/\d\.\dm\b/.test(text)
-                && knownNames().has(text.trim()))
+                && knownNames().has(text.trim())) {
                 lastNameDraw = { name: text.trim(), point, at: performance.now() };
+                recentNameDraws.push(lastNameDraw);
+                const cutoff = performance.now() - 200;
+                while (recentNameDraws.length > 0
+                    && (recentNameDraws[0].at < cutoff || recentNameDraws.length > 64))
+                    recentNameDraws.shift();
+            }
             const formatted = formatScore(text, point);
             if (formatted === text) return original.call(this, text, ...args);
             const font = this.font;

@@ -59,12 +59,18 @@ interface RenderPairing {
     expiry: ReturnType<typeof setTimeout> | null;
     consumed: boolean;
     seq: number;
+    lastSentAt: number;
+    lastScoreSig: string;
 }
 const renderPairings = new Map<string, RenderPairing>();
 const renderPairingByClient = new Map<Client, RenderPairing>();
 
 function startRenderStream(pairing: RenderPairing) {
     if (!pairing.client || !pairing.renderWs || pairing.timer) return;
+    // Poll at 10ms but only send on score change or every 40ms: the
+    // old fixed 40ms interval was unsynchronized with the 40ms game
+    // tick, adding up to a full extra tick of score delay on top of
+    // the WASM client's own score-counting animation.
     pairing.timer = setInterval(() => {
         const cam: any = (pairing.client as any)?.camera;
         const player: any = cam?.cameraData?.values?.player;
@@ -101,6 +107,12 @@ function startRenderStream(pairing: RenderPairing) {
                     .slice(0, 50);
             }
         } catch { /* arena mid-teardown; client falls back to scoreboard */ }
+        const scoreSig = players.map(p => `${p.name}:${p.score}`).join("|")
+            + `#${body.scoreData?.values?.score ?? ""}#${body.arenaCloserForm ? 1 : 0}`;
+        const now = Date.now();
+        if (scoreSig === pairing.lastScoreSig && now - pairing.lastSentAt < 40) return;
+        pairing.lastScoreSig = scoreSig;
+        pairing.lastSentAt = now;
         try {
             pairing.renderWs.send(JSON.stringify({
                 tick: ++pairing.seq,
@@ -126,7 +138,7 @@ function startRenderStream(pairing: RenderPairing) {
                 players
             }));
         } catch { /* socket closing; close handler cleans up */ }
-    }, 40); // 25/s
+    }, 10); // poll 100/s, send on score change or 25/s heartbeat
 }
 
 function cleanupRenderPairing(token: string | null, pairing: RenderPairing) {
@@ -184,7 +196,7 @@ app.ws("/render-state", {
 app.get("/render-token", (res: any, req: any) => {
     res.onAborted(()=>{});
     const token = randomBytes(32).toString("hex");
-    const pairing: RenderPairing = { client: null, renderWs: null, timer: null, expiry: null, consumed: false, seq: 0 };
+    const pairing: RenderPairing = { client: null, renderWs: null, timer: null, expiry: null, consumed: false, seq: 0, lastSentAt: 0, lastScoreSig: "" };
     pairing.expiry = setTimeout(() => {
         try { pairing.renderWs?.close(); } catch { /* already closed */ }
         cleanupRenderPairing(token, pairing);
