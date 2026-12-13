@@ -1374,11 +1374,17 @@ class ASMConsts {
                     window.__arenaCloserForm = !!data.arenaCloser;
                     if (typeof data.angle === "number") window.__arenaCloserAngle = data.angle;
                     window.__renderStateAt = performance.now();
+                    // Purple boss indicator (input.js): boss world positions
+                    // + camera, same idea as the leader arrow (leaderX/Y).
+                    window.__bossPositions = Array.isArray(data.bosses) ? data.bosses : [];
+                    window.__cameraX = data.cameraX; window.__cameraY = data.cameraY;
+                    window.__cameraFov = data.fov;
                 } catch { /* ignore malformed render-state */ }
             };
             rs.onclose = () => {
                 if (window.__renderStateSocket === rs) window.__renderStateSocket = null;
                 window.__arenaCloserForm = false;
+                window.__bossPositions = [];
                 console.log('[RenderState] closed');
             };
         } else {

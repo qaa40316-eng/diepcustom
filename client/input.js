@@ -81,6 +81,55 @@ window.setupInput = () => {
 
     const acIdleRotate = now => {
         requestAnimationFrame(acIdleRotate);
+
+    // Purple boss position indicator, referencing the leader (first
+    // place) arrow: a purple arrow pinned to the screen edge pointing
+    // toward each boss while it is offscreen; hidden once the boss is
+    // on screen. Positions/camera come via render-state (loader.js).
+    // Pure DOM UI (no canvas overlay over tank rendering).
+    const bossIndicatorBox = document.getElementById("bossIndicators");
+    const bossArrows = [];
+    const bossArrowEl = i => {
+        if (!bossArrows[i]) {
+            const el = document.createElement("div");
+            el.className = "bossIndicator";
+            el.innerHTML = '<svg width="44" height="44" viewBox="0 0 44 44">' +
+                '<polygon points="40,22 10,7 17,22 10,37" fill="#BF7FF5" ' +
+                'stroke="#8A5BB5" stroke-width="3" stroke-linejoin="round"/></svg>';
+            bossIndicatorBox.appendChild(el);
+            bossArrows[i] = el;
+        }
+        return bossArrows[i];
+    };
+    const bossIndicatorLoop = now => {
+        requestAnimationFrame(bossIndicatorLoop);
+        const bosses = window.__bossPositions || [];
+        const fresh = now - (window.__renderStateAt || 0) < 500;
+        let inGame = false;
+        try { inGame = !!window.input.should_prevent_unload(); } catch { /* WASM not ready */ }
+        const w = window.innerWidth, h = window.innerHeight;
+        // World->screen scale: server view half-height is 720/FOV world
+        // units at 1080p (Camera.updateView), i.e. 0.75*FOV px per unit.
+        const scalePx = 0.75 * (window.__cameraFov || 0.44) * (h / 1080);
+        bosses.forEach((boss, i) => {
+            const el = bossArrowEl(i);
+            const dx = (boss.x - (window.__cameraX || 0)) * scalePx;
+            const dy = (boss.y - (window.__cameraY || 0)) * scalePx;
+            const sx = w / 2 + dx, sy = h / 2 + dy;
+            const onScreen = sx > 0 && sx < w && sy > 0 && sy < h;
+            if (!fresh || !inGame || onScreen) { el.style.display = "none"; return; }
+            const inset = 34;
+            el.style.display = "block";
+            el.style.left = Math.max(inset, Math.min(w - inset, sx)) + "px";
+            el.style.top = Math.max(inset, Math.min(h - inset, sy)) + "px";
+            el.style.transform = `rotate(${Math.atan2(dy, dx)}rad)`;
+            el.title = boss.name || "Boss";
+        });
+        for (let i = bosses.length; i < bossArrows.length; i++)
+            bossArrows[i].style.display = "none";
+    };
+    requestAnimationFrame(bossIndicatorLoop);
+
         const inAcForm = !!window.__arenaCloserForm;
         const stateFresh = now - (window.__renderStateAt || 0) < 500;
         if (!inAcForm || !stateFresh || now - lastRealMouseMove < 1000) {

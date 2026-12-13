@@ -244,6 +244,19 @@
           #exitCancel:active {
             background: linear-gradient(180deg, #178CC2 0%, #1282B8 100%);
           }
+
+          /* Purple boss position indicator: edge arrow toward an offscreen
+             boss, styled like the leader (first place) arrow. UI only,
+             pointer-events none so it never blocks fire input. */
+          #bossIndicators {
+            position: absolute; inset: 0; z-index: 9;
+            pointer-events: none; overflow: hidden;
+          }
+          .bossIndicator {
+            position: absolute; width: 44px; height: 44px;
+            margin: -22px 0 0 -22px; display: none;
+            filter: drop-shadow(0 2px 2px rgba(0,0,0,0.35));
+          }
         </style>
 
         <link href="https://fonts.googleapis.com/css?family=Ubuntu:700" rel="stylesheet" type="text/css" />
@@ -254,6 +267,8 @@
         <canvas id="canvas" width="800" height="800"></canvas>
         <div style="font-family:'Ubuntu'">&nbsp;</div>
         <div id="textInputContainer"><input id="textInput"></div>
+
+        <div id="bossIndicators"></div>
 
         <!-- Exit game menu: logic in input.js (setupInput) -->
         <div id="exitMenu">
