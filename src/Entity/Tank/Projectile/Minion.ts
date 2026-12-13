@@ -103,9 +103,15 @@ export default class Minion extends Drone implements BarrelBase {
             // a real tank of that level (TankBody: size 50*1.01^(lvl-1),
             // maxHealth + 2*(lvl-1)), NOT the factory-minion bullet fields:
             // the spawner bullet's compensated health/damage would otherwise
-            // give ~13 HP and ~29 body damage. Bullet stats get the factory
-            // minion treatment (bullet health 4 / damage 0.7 baseline in the
-            // Factory definition) via a mild x1.5 for the missing stat points.
+            // give ~13 HP and ~29 body damage. Bullet health keeps a mild
+            // x1.5 for the missing stat points; bullet damage is set
+            // explicitly per class vs Basic Tank = 100% (damage 1.0,
+            // damagePerTick 7 at 0 pts, same formula here):
+            // Destroyer 600% single shell (reload x4 = 25% rate),
+            // Overseer 150% per drone (2 spawners x4 = 8), Sniper 115%,
+            // Flank Guard 100% front/rear, Tri-Angle 100% main / 20% rear,
+            // Machine Gun 75% at reload x0.5, Twin 65% dual alternating,
+            // Smasher no barrel, collision only (body damage 12).
             this.variantTankId = variantTankId!;
             this.styleData.values.color = Color.Shiny;
             this.ai.viewRange = 1400;
@@ -116,11 +122,22 @@ export default class Minion extends Drone implements BarrelBase {
             this.healthData.values.health = this.healthData.values.maxHealth =
                 variant.maxHealth + 2 * (level - 1);
             this.damagePerTick = variant.name === "Smasher" ? 12 : 8;
-            this.variantBarrels = variant.barrels.map((def) => new Barrel(this, {
+            const variantDamage: Record<string, number[]> = {
+                "Destroyer": [6],
+                "Overseer": [1.5, 1.5],
+                "Sniper": [1.15],
+                "Flank Guard": [1, 1],
+                "Tri-Angle": [1, 0.2, 0.2],
+                "Machine Gun": [0.75],
+                "Twin": [0.65, 0.65],
+                "Smasher": []
+            };
+            const damages = variantDamage[variant.name] || [];
+            this.variantBarrels = variant.barrels.map((def, i) => new Barrel(this, {
                 ...def,
                 bullet: {
                     ...def.bullet,
-                    damage: def.bullet.damage * 1.5,
+                    damage: damages[i] ?? def.bullet.damage,
                     health: def.bullet.health * 1.5,
                     color: Color.Shiny
                 }

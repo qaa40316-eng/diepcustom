@@ -54,7 +54,14 @@ export default class Decade extends AbstractBoss {
 
         TankDefinitions[81]!.barrels.forEach((barrelDefinition) => {
             // Autonomous minions: not steered by the boss AI's inputs.
-            const def = Object.assign({}, barrelDefinition, { delay: 0, canControlDrones: false });
+            // Spawner appearance: pack def (53.65x32.19, distance 51.56)
+            // renders fully outside the body (150x90 trapezoid at ~219
+            // from center) after the x2.8 boss scale - far bigger than
+            // other summoner bosses (Guardian 100x71.4 / Summoner
+            // 135x71.4, mostly behind the body, ~5-29 protruding).
+            // 60x20 at distance 0 renders 168x56 with only ~28
+            // protruding past the 140-radius body, like Summoner.
+            const def = Object.assign({}, barrelDefinition, { delay: 0, canControlDrones: false, size: 60, width: 20, distance: 0 });
             def.bullet = Object.assign({}, def.bullet, {
                 speed: def.bullet.speed * 2.05,
                 damage: def.bullet.damage * 4,
@@ -68,7 +75,8 @@ export default class Decade extends AbstractBoss {
 
         this.scale(Math.pow(1.01, 75 - 1) * (67 / 50)); // Level 75 size, pack body size 67
 
-        // Central Triple Shot turret (angles -45/0/+45 like Triple Shot).
+        // Central Triple Shot turret, barrels closer than Triple Shot's
+        // +/-45deg: +/-22.5deg, tips ~21.5 apart vs 29.4 width = slight overlap.
         // Barrel defs are pre-divided by scaleFactor: AutoTurret/Barrel
         // multiply sizes by the owner's scaleFactor again.
         const sf = this.scaleFactor;
@@ -78,8 +86,8 @@ export default class Decade extends AbstractBoss {
             bullet: { type: "bullet", health: 1, damage: 0.65, speed: 1.2, scatterRate: 1, lifeLength: 1, sizeRatio: 1, absorbtionFactor: 1, color: Color.Shiny }
         });
         const turret = new AutoTurret(this, turretBarrel(0), 12);
-        new Barrel(turret, turretBarrel(-Math.PI / 4));
-        new Barrel(turret, turretBarrel(Math.PI / 4));
+        new Barrel(turret, turretBarrel(-Math.PI / 8));
+        new Barrel(turret, turretBarrel(Math.PI / 8));
     }
 
     public tick(tick: number) {
