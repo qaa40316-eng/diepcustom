@@ -160,6 +160,21 @@ app.ws("/render-state", {
         pairing.renderWs = ws;
         ws.getUserData().pairing = pairing;
         ws.getUserData().token = token;
+        if (!pairing.client) {
+            // Reconnect path: game socket opened before/without a token
+            // (or the render socket dropped and the client fetched a
+            // fresh token). Bind to the sole unpaired client from the
+            // same IP; ambiguous (shared NAT, several unpaired) waits
+            // for a game-socket bind instead of guessing.
+            const ip = Buffer.from(ws.getRemoteAddressAsText()).toString();
+            const unpaired = [...allClients].filter(c =>
+                !renderPairingByClient.has(c)
+                && (c as any).ws?.getUserData?.().ipAddress === ip);
+            if (unpaired.length === 1) {
+                pairing.client = unpaired[0];
+                renderPairingByClient.set(unpaired[0], pairing);
+            }
+        }
         if (pairing.client) {
             // Game client already bound: consume the token now.
             pairing.consumed = true;

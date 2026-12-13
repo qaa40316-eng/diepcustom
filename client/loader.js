@@ -220,6 +220,26 @@
                 }
             }
             if (entries.length === 1) return formatMillions(entries[0].score);
+            // Last resort before padding: ANY last-known raw score in
+            // the displayed 0.1m bucket, even if the render stream is
+            // momentarily stale (>1s) or just reconnected. Padding
+            // "1.3m" -> "1.30m" for a real 1.28m is always wrong and
+            // only updates every 100k; a slightly stale exact score
+            // updates every 5001 (0.01m) and self-corrects on the
+            // next render-state message. Own score first (above own
+            // tank / own leaderboard row is the common case).
+            if (typeof window.__ownScore === "number"
+                && approxMatches(window.__ownScore, int, dec))
+                return formatMillions(window.__ownScore);
+            const stale = [...(window.__playerScores || []),
+                ...(window.__scoreboardScores || [])]
+                .filter(e => e && typeof e.score === "number"
+                    && approxMatches(e.score, int, dec));
+            if (stale.length > 0) {
+                const shown = parseFloat(`${int}.${dec}`) * 1e6;
+                return formatMillions(stale.reduce((best, e) =>
+                    Math.abs(e.score - shown) < Math.abs(best.score - shown) ? e : best).score);
+            }
             return `${int}.${dec}0m`;
         });
     };
@@ -1596,13 +1616,19 @@ class ASMConsts {
         window.__renderToken = null;
         window.__fetchRenderToken(); // fresh token for the next connection
         const ws = new WebSocket(`ws${location.protocol.slice(4)}//${location.host}/${url.slice(5, url.length - 4)}${renderToken ? `?renderToken=${encodeURIComponent(renderToken)}` : ""}`);
-        if (renderToken) {
-            const rs = new WebSocket(`ws${location.protocol.slice(4)}//${location.host}/render-state?token=${encodeURIComponent(renderToken)}`);
+        // Render-state socket with auto-reconnect: if it drops (or the
+        // token was not ready when the game socket opened), exact raw
+        // scores stop arriving and >=1m text fell back to padding the
+        // WASM 0.1m value ("1.3m" -> "1.30m" for a real 1.28m, only
+        // updating every 100k instead of every 5001 = 0.01m). Fetch a
+        // fresh one-time token and re-pair; the server binds it to the
+        // sole unpaired client from this IP. Last-known scores are
+        // kept across reconnects (never cleared) so formatting keeps
+        // using exact values meanwhile.
+        const openRenderState = token => {
+            const rs = new WebSocket(`ws${location.protocol.slice(4)}//${location.host}/render-state?token=${encodeURIComponent(token)}`);
             window.__renderStateSocket = rs;
             rs.onmessage = e => {
-                // AC form state for client-side idle barrel rotation (input.js):
-                // WASM predicts own barrel from local mouse, so server angle
-                // alone never moves the on-screen barrel while idle.
                 try {
                     const data = JSON.parse(e.data);
                     window.__arenaCloserForm = !!data.arenaCloser;
@@ -1617,14 +1643,28 @@ class ASMConsts {
             rs.onclose = () => {
                 if (window.__renderStateSocket === rs) window.__renderStateSocket = null;
                 window.__arenaCloserForm = false;
-                window.__scoreboardScores = [];
-                window.__playerScores = [];
-                window.__ownScore = null;
-                window.__ownName = null;
-                console.log('[RenderState] closed');
+                console.log('[RenderState] closed; reconnecting');
+                if (ws.readyState === WebSocket.OPEN || ws.readyState === WebSocket.CONNECTING) {
+                    setTimeout(() => {
+                        if (ws.readyState !== WebSocket.OPEN) return;
+                        fetch("/render-token", { cache: "no-store" })
+                            .then(r => r.ok ? r.json() : null)
+                            .then(data => { if (data?.token) openRenderState(data.token); })
+                            .catch(() => {});
+                    }, 1000);
+                }
             };
+        };
+        if (renderToken) {
+            openRenderState(renderToken);
         } else {
-            console.log('[RenderState] no token yet; render state unavailable this connection');
+            console.log('[RenderState] no token yet; will pair after game socket opens');
+            ws.addEventListener("open", () => {
+                fetch("/render-token", { cache: "no-store" })
+                    .then(r => r.ok ? r.json() : null)
+                    .then(data => { if (data?.token) openRenderState(data.token); })
+                    .catch(() => {});
+            }, { once: true });
         }
         ws.binaryType = "arraybuffer";
         ws.events = [];
