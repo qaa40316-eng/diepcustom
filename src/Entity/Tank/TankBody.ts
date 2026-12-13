@@ -94,6 +94,7 @@ export default class TankBody extends LivingEntity implements BarrelBase {
     private preArenaCloserHealth: number = 0;
     private preArenaCloserLevelbarProgress: number = 0;
     private preArenaCloserLevelbarMax: number = 0;
+    private preArenaCloserFieldFactor: number = 1;
     /** Last mouse world position / tick it changed, for AC idle rotation. */
     private lastMouseX: number = NaN;
     private lastMouseY: number = NaN;
@@ -313,6 +314,7 @@ export default class TankBody extends LivingEntity implements BarrelBase {
                 this.preArenaCloserHealth = this.healthData.values.health;
                 this.preArenaCloserLevelbarProgress = camera.cameraData.values.levelbarProgress;
                 this.preArenaCloserLevelbarMax = camera.cameraData.values.levelbarMax;
+                this.preArenaCloserFieldFactor = this.definition.fieldFactor;
 
                 this.arenaCloserForm = true;
                 this.setTank(Tank.ArenaCloser);
@@ -347,6 +349,11 @@ export default class TankBody extends LivingEntity implements BarrelBase {
                 camera.cameraData.level = this.preArenaCloserLevel;
                 camera.cameraData.levelbarProgress = this.preArenaCloserLevelbarProgress;
                 camera.cameraData.levelbarMax = this.preArenaCloserLevelbarMax;
+                // setTank() above ran while level was still 300, so it
+                // computed FOV for level 300 (super wide). Recompute now
+                // that the player level is restored, using the saved
+                // pre-AC fieldFactor.
+                camera.setFieldFactor(this.preArenaCloserFieldFactor);
                 for (let i: Stat = 0; i < StatCount; ++i) {
                     camera.cameraData.statLevels[i] = this.preArenaCloserStatLevels[i] ?? 0;
                 }
