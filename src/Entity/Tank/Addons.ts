@@ -414,21 +414,14 @@ class SpieskAddon extends Addon {
 class BlenderAddon extends Addon {
     public constructor(owner: BarrelBase) {
         super(owner);
-        // GuardObject multiplies scale by SQRT1_2, so 1.414 gives squares whose
-        // diameter matches the body. Angles from Blender.svg/pack; spin
-        // 0.25 rad/tick (faster than Spike's 0.17).
-        // Two identical layers avoid border lines crossing through the
-        // overlap: the bottom layer strokes with double borderWidth, then a
-        // borderless copy of the same 3 squares on top covers every part of
-        // that stroke inside the union (the crossing lines and the inner
-        // half of the outer stroke), leaving only the outer contour line,
-        // at the usual 7.5 thickness. Both layers share angles/spin, so
-        // they stay aligned while rotating.
+        // GuardObject multiplies scale by SQRT1_2, so 1.414 would give
+        // squares whose diameter matches the body; 1.273 (= 1.414 * 0.9)
+        // makes them slightly smaller (90% of body diameter). Angles from
+        // Blender.svg/pack; spin 0.25 rad/tick (faster than Spike's 0.17).
+        // No border at all (borderWidth 0), single layer.
         const angles = [2.5, 3.5471975803375244, 4.59439516067505];
         for (const angle of angles)
-            this.createGuard(4, 1.414, angle, 0.25).styleData.borderWidth = 15;
-        for (const angle of angles)
-            this.createGuard(4, 1.414, angle, 0.25).styleData.borderWidth = 0;
+            this.createGuard(4, 1.273, angle, 0.25).styleData.borderWidth = 0;
     }
 }
 

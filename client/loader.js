@@ -34,28 +34,24 @@
 // undefined -> tankdef preAddon 0 -> icon drew a plain circle. Register a
 // custom addon here (config.js loads before loader.js; local config.js must
 // not be pushed over the live one) drawing the same 3 grey squares as the
-// server BlenderAddon: sides 4, diameter = body diameter, Color.Border (0),
-// angles from Blender.svg. The loader auto-assigns ADDON_MAP["blender"] a
+// server BlenderAddon: sides 4, diameter = 90% of body diameter,
+// Color.Border (0), no border, angles from Blender.svg. The loader
+// auto-assigns ADDON_MAP["blender"] a
 // WASM table index for every CUSTOM_ADDONS key.
 if (typeof CUSTOM_ADDONS !== "undefined") {
     CUSTOM_ADDONS.blender = entity => {
         if (!(entity instanceof $Entity)) return;
-        const size = entity.physicsData.size || 50;
-        // Same two-layer trick as the server BlenderAddon: bottom layer
-        // strokes with double borderWidth, borderless copy on top covers
-        // the stroke inside the union, so only the outer contour is lined
-        // and no border lines cross through the overlap.
-        for (const borderWidth of [15, 0]) {
-            for (const angle of [2.5, 3.5471975803375244, 4.59439516067505]) {
-                const square = entity.createChild(false);
-                square.defaults();
-                square.physicsData.sides = 4;
-                square.physicsData.size = size;
-                square.positionData.angle = angle;
-                square.styleData.color = 0; // Color.Border (dark grey)
-                square.styleData.borderWidth = borderWidth;
-                square.styleData.showsAboveParent = false;
-            }
+        const size = (entity.physicsData.size || 50) * 0.9;
+        // Slightly smaller than the body (90%), no border at all.
+        for (const angle of [2.5, 3.5471975803375244, 4.59439516067505]) {
+            const square = entity.createChild(false);
+            square.defaults();
+            square.physicsData.sides = 4;
+            square.physicsData.size = size;
+            square.positionData.angle = angle;
+            square.styleData.color = 0; // Color.Border (dark grey)
+            square.styleData.borderWidth = 0;
+            square.styleData.showsAboveParent = false;
         }
     };
 }
