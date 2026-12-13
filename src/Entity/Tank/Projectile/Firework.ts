@@ -27,7 +27,7 @@ import { CameraEntity } from "../../../Native/Camera";
 
 /**
  * Small rear cannon that propels the firework forward, from
- * Custom_Pack.diep-pack shell barrel: damage 0.6, penetration 0.3,
+ * Pack_2.diep-pack shell barrel: damage 0.6, penetration 0.3,
  * speed 0.5, reload 0.5, spread 0.2, lifetime 0.6, recoil 5.6.
  */
 const PropellerBarrelDefinition: BarrelDefinition = {
@@ -87,8 +87,6 @@ const FragmentBarrelDefinitions: BarrelDefinition[] = RING_SPEEDS.map((_, ring) 
     }
 }));
 
-/** Spawn radius of each fragment ring. */
-const RING_RADII = [30, 60, 90, 120];
 
 
 /**
@@ -138,22 +136,26 @@ export default class Firework extends Bullet implements BarrelBase {
         this.scale(1); // Update barrels
     }
 
-    /** Explodes into 24 fragments: 4 rings of 6, alternating orientation. Only happens once. */
+    /** Explodes into the pack's exact 24 firesOnDeath barrels. Only once. */
     private explode() {
         if (this.exploded) return;
         this.exploded = true;
-
         const { x, y } = this.getWorldPosition();
-
-        for (let ring = 0; ring < 4; ring++) {
-            const angleOffset = ((ring + 1) % 2) * (Math.PI / 6); // pack: 0.2/0.6 rings offset 30deg // adjacent rings offset by 30 degrees
-            for (let i = 0; i < 6; i++) {
-                const angle = angleOffset + (i / 6) * Math.PI * 2;
-                const bullet = new Bullet(this.fragmentBarrels[ring], this, this.tankDefinition, angle);
-                bullet.scaleSpeed(RING_SPEEDS[ring]);
-                bullet.positionData.values.x = x;
-                bullet.positionData.values.y = y;
-            }
+        // Pack_2 shell barrels in order: [angle, speedMultiplier, penetrationMultiplier]
+        const fragments: [number, number, number][] = [
+            [-3.1415927,0.8,0.6],[-2.6179938,0.6,0.6],[-3.1415927,0.4,0.4],[-2.6179938,0.2,0.4],
+            [-2.0943952,0.8,0.6],[-1.5707964,0.6,0.6],[-2.0943952,0.4,0.4],[-1.5707964,0.2,0.4],
+            [-1.0471976,0.8,0.6],[-0.5235988,0.6,0.6],[-1.0471976,0.4,0.4],[-0.5235988,0.2,0.4],
+            [0,0.8,0.6],[0.5235988,0.6,0.6],[0,0.4,0.4],[0.5235988,0.2,0.4],
+            [1.0471976,0.8,0.6],[1.5707964,0.6,0.6],[1.0471976,0.4,0.4],[1.5707964,0.2,0.4],
+            [2.0943952,0.8,0.6],[2.6179938,0.6,0.6],[2.0943952,0.4,0.4],[2.6179938,0.2,0.4]
+        ];
+        for (const [angle, speed, health] of fragments) {
+            const ring = RING_SPEEDS.indexOf(speed);
+            const bullet = new Bullet(this.fragmentBarrels[ring], this, this.tankDefinition, this.positionData.values.angle + angle);
+            bullet.scaleSpeed(speed);
+            bullet.positionData.values.x = x;
+            bullet.positionData.values.y = y;
         }
     }
 
