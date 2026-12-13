@@ -410,6 +410,17 @@ class SpieskAddon extends Addon {
     }
 }
 
+/** Blender addon: 3 grey squares (SVG side 84.8, circumradius 60 vs body r50) behind body. */
+class BlenderAddon extends Addon {
+    public constructor(owner: BarrelBase) {
+        super(owner);
+        // GuardObject multiplies scale by SQRT1_2; 1.697*0.707=1.2=60/50. Angles from Blender.svg/pack, spin 0.25 rad/s = 0.01/tick.
+        this.createGuard(4, 1.697, 2.5, 0.01);
+        this.createGuard(4, 1.697, 3.5471975803375244, 0.01);
+        this.createGuard(4, 1.697, 4.59439516067505, 0.01);
+    }
+}
+
 /**
  * All addons in the game by their ID.
  */
@@ -431,4 +442,5 @@ export const AddonById: Record<addonId, typeof Addon | null> = {
     auto2: Auto2Addon,
     autorocket: AutoRocketAddon,
     spiesk: SpieskAddon,
+    blender: BlenderAddon,
 }
