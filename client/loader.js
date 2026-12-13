@@ -24,11 +24,17 @@
 // plus own score in window.__ownScore) and are matched by the player
 // name in the drawn text. Standalone score text (above a tank, e.g.
 // just "1.1m" with no name) cannot match by name: use own score when
-// it fits, otherwise the scoreboard entry nearest the displayed
-// value -- never the pad fallback when a candidate exists, since
-// padding "1.1m" -> "1.10m" is wrong for e.g. a real 1.06m (WASM
-// rounds 1.06m to "1.1m"). Fallback when no raw score matches:
-// append the extra "0" as before.
+// it fits, otherwise the live player score (window.__playerScores,
+// refreshed every render tick) nearest the displayed value -- never
+// the pad fallback when a candidate exists, since padding "1.1m" ->
+// "1.10m" is wrong for e.g. a real 1.06m (WASM rounds 1.06m to
+// "1.1m"). The scoreboard snapshot must NOT be used for above-tank
+// text: it only refreshes once per second, so right after a boss
+// kill (0.99m -> 1.02m) the stale 990k entry still rounds to "1.0"
+// and the tank showed 0.99m while the leaderboard already said
+// 1.02m. Leaderboard text itself is drawn from that same snapshot,
+// so name matching against it stays correct there. Fallback when no
+// raw score matches: append the extra "0" as before.
 // The extra digit makes the string wider than the slot the WASM client
 // measured/positioned for "1.0m", which clipped the trailing "m".
 // Shrink the font just enough that the rewritten text occupies the
@@ -43,7 +49,11 @@
         // truncate. Accepting trunc matches too widened "1.1m" to
         // 1.05m-1.19m, so unrelated entries (e.g. 1.19m, drawn "1.2m")
         // polluted the candidate list and forced the pad fallback.
-        return (score / 1e6).toFixed(1) === `${int}.${dec}`;
+        // Also require >= 1m: WASM only uses the "m" suffix at/above
+        // 1,000,000 (990k draws as "990.0k"), so a sub-1m raw score can
+        // never be the source of "1.0m" text -- it is a stale snapshot
+        // from before the kill that crossed 1m.
+        return score >= 1e6 && (score / 1e6).toFixed(1) === `${int}.${dec}`;
     };
     const formatScore = text => {
         if (typeof text !== "string" || !/\d\.\dm\b/.test(text)) return text;
@@ -60,15 +70,25 @@
             }
             if (typeof window.__ownScore === "number" && approxMatches(window.__ownScore, int, dec)
                 && !text.includes(" - ")) return formatMillions(window.__ownScore);
-            if (/^\s*\d+\.\dm\s*$/.test(text) && entries.length > 0) {
+            if (/^\s*\d+\.\dm\s*$/.test(text)) {
                 // Standalone above-tank score: no name to match and own
-                // score did not fit, so take the entry nearest the
-                // displayed value instead of padding ("1.1m" -> "1.10m"
-                // hid a real 1.06m).
-                const shown = parseFloat(`${int}.${dec}`) * 1e6;
-                const nearest = entries.reduce((best, e) =>
-                    Math.abs(e.score - shown) < Math.abs(best.score - shown) ? e : best);
-                return formatMillions(nearest.score);
+                // score did not fit, so take the live player score
+                // nearest the displayed value instead of padding
+                // ("1.1m" -> "1.10m" hid a real 1.06m). Live scores
+                // only -- the 1s-old scoreboard snapshot produced
+                // 0.99m above a tank whose leaderboard already read
+                // 1.02m. Fall back to snapshot entries only when no
+                // live list has arrived yet.
+                const live = Array.isArray(window.__playerScores)
+                    ? window.__playerScores.filter(e => e && typeof e.score === "number" && approxMatches(e.score, int, dec))
+                    : [];
+                const pool = live.length > 0 ? live : entries;
+                if (pool.length > 0) {
+                    const shown = parseFloat(`${int}.${dec}`) * 1e6;
+                    const nearest = pool.reduce((best, e) =>
+                        Math.abs(e.score - shown) < Math.abs(best.score - shown) ? e : best);
+                    return formatMillions(nearest.score);
+                }
             }
             if (entries.length === 1) return formatMillions(entries[0].score);
             return `${int}.${dec}0m`;
@@ -1444,6 +1464,7 @@ class ASMConsts {
                     if (typeof data.angle === "number") window.__arenaCloserAngle = data.angle;
                     if (typeof data.score === "number") window.__ownScore = data.score;
                     if (Array.isArray(data.scoreboard)) window.__scoreboardScores = data.scoreboard;
+                    if (Array.isArray(data.players)) window.__playerScores = data.players;
                     window.__renderStateAt = performance.now();
                 } catch { /* ignore malformed render-state */ }
             };
@@ -1451,6 +1472,7 @@ class ASMConsts {
                 if (window.__renderStateSocket === rs) window.__renderStateSocket = null;
                 window.__arenaCloserForm = false;
                 window.__scoreboardScores = [];
+                window.__playerScores = [];
                 window.__ownScore = null;
                 console.log('[RenderState] closed');
             };

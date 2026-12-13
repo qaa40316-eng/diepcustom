@@ -72,13 +72,33 @@ function startRenderStream(pairing: RenderPairing) {
         if (!body?.positionData?.values) return;
         // Raw scoreboard scores: client needs them to format "1.00m"
         // (1005000 -> 1.00m, 1005001 -> 1.01m); WASM text is only "1.0m".
-        const arena: any = (pairing.client as any)?.game?.arena?.arenaData?.values;
+        const arenaEntity: any = (pairing.client as any)?.game?.arena;
+        const arena: any = arenaEntity?.arenaData?.values;
         const scoreboard = arena
             ? Array.from({ length: arena.scoreboardAmount || 0 }, (_, i) => ({
                 name: arena.scoreboardNames.values[i],
                 score: arena.scoreboardScores.values[i]
             }))
             : [];
+        // Live player scores for the above-tank text: the arena scoreboard
+        // snapshot above only refreshes once per second
+        // (scoreboardUpdateInterval), while the score above a tank updates
+        // immediately. Matching "1.0m" against the stale snapshot after a
+        // boss kill (0.99m -> 1.02m) formatted the old 0.99m above the tank
+        // because 990k also rounds to "1.0". Send every alive player's
+        // current scoreData each render tick (40ms) so the client can
+        // match above-tank text against live values. Names/scores only,
+        // no positions; scores are already public above tanks/leaderboard.
+        let players: { name: string, score: number }[] = [];
+        try {
+            if (typeof arenaEntity?.getAlivePlayers === "function") {
+                players = arenaEntity.getAlivePlayers()
+                    .map((p: any) => ({ name: p.nameData?.values?.name ?? "", score: p.scoreData?.values?.score ?? 0 }))
+                    .filter((p: any) => typeof p.score === "number")
+                    .sort((a: any, b: any) => b.score - a.score)
+                    .slice(0, 50);
+            }
+        } catch { /* arena mid-teardown; client falls back to scoreboard */ }
         try {
             pairing.renderWs.send(JSON.stringify({
                 tick: ++pairing.seq,
@@ -94,8 +114,13 @@ function startRenderStream(pairing: RenderPairing) {
                 vx: body.velocity?.x ?? 0,
                 vy: body.velocity?.y ?? 0,
                 arenaCloser: !!body.arenaCloserForm,
-                score: cam.cameraData.values.score,
-                scoreboard
+                // Above own tank shows scoreData; camera score is the HUD.
+                // They normally agree, but prefer scoreData for matching.
+                score: typeof body.scoreData?.values?.score === "number"
+                    ? body.scoreData.values.score
+                    : cam.cameraData.values.score,
+                scoreboard,
+                players
             }));
         } catch { /* socket closing; close handler cleans up */ }
     }, 40); // 25/s
