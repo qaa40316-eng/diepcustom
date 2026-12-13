@@ -34,7 +34,7 @@ const PropellerBarrelDefinition: BarrelDefinition = {
     angle: Math.PI,
     offset: 0,
     size: 95,
-    width: 35.7, // pack heightMultiplier 0.85 * 42
+    width: 42, // pack heightMultiplier 0.85 * 42
     delay: 0.5,
     reload: 0.5,
     recoil: 5.6,
@@ -67,7 +67,7 @@ const FragmentBarrelDefinitions: BarrelDefinition[] = RING_SPEEDS.map((_, ring) 
     angle: 0,
     offset: 0,
     size: 1,
-    width: 35.7,
+    width: 42,
     delay: 0,
     reload: 1,
     recoil: 0,
