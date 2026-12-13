@@ -119,6 +119,7 @@ function startRenderStream(pairing: RenderPairing) {
                 score: typeof body.scoreData?.values?.score === "number"
                     ? body.scoreData.values.score
                     : cam.cameraData.values.score,
+                name: body.nameData?.values?.name ?? "",
                 scoreboard,
                 players
             }));

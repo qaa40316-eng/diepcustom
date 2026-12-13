@@ -55,7 +55,21 @@
         // from before the kill that crossed 1m.
         return score >= 1e6 && (score / 1e6).toFixed(1) === `${int}.${dec}`;
     };
-    const formatScore = text => {
+    // Exact source for above-tank scores: WASM draws the tank name, then
+    // the standalone score right below it in the same frame. Remember the
+    // last drawn known player name + screen point; a standalone score
+    // near/below it belongs to that player. Score-value-only matching
+    // picked the candidate nearest "1.2m" (e.g. another 1.195m player ->
+    // "1.20m") over the real 1.18m Arena Closer under the text.
+    let lastNameDraw = null;
+    const knownNames = () => {
+        const names = new Set();
+        for (const list of [window.__playerScores, window.__scoreboardScores])
+            if (Array.isArray(list)) for (const e of list) if (e?.name) names.add(e.name);
+        if (window.__ownName) names.add(window.__ownName);
+        return names;
+    };
+    const formatScore = (text, point) => {
         if (typeof text !== "string" || !/\d\.\dm\b/.test(text)) return text;
         return text.replace(/(\d+)\.(\d)m\b/g, (match, int, dec) => {
             const entries = Array.isArray(window.__scoreboardScores)
@@ -68,8 +82,25 @@
                 // in the drawn text; use the first (highest ranked).
                 return formatMillions(byName[0].score);
             }
-            if (typeof window.__ownScore === "number" && approxMatches(window.__ownScore, int, dec)
-                && !text.includes(" - ")) return formatMillions(window.__ownScore);
+            if (/^\s*\d+\.\dm\s*$/.test(text) && lastNameDraw
+                && performance.now() - lastNameDraw.at < 100
+                && (!point || !lastNameDraw.point
+                    || (Math.abs(point.x - lastNameDraw.point.x) < 200
+                        && point.y >= lastNameDraw.point.y - 20
+                        && point.y - lastNameDraw.point.y < 200))) {
+                const named = (Array.isArray(window.__playerScores) ? window.__playerScores : [])
+                    .filter(e => e && e.name === lastNameDraw.name
+                        && typeof e.score === "number" && approxMatches(e.score, int, dec));
+                if (named.length > 0) {
+                    const shown = parseFloat(`${int}.${dec}`) * 1e6;
+                    return formatMillions(named.reduce((best, e) =>
+                        Math.abs(e.score - shown) < Math.abs(best.score - shown) ? e : best).score);
+                }
+                if (lastNameDraw.name === window.__ownName
+                    && typeof window.__ownScore === "number"
+                    && approxMatches(window.__ownScore, int, dec))
+                    return formatMillions(window.__ownScore);
+            }
             if (/^\s*\d+\.\dm\s*$/.test(text)) {
                 // Standalone above-tank score: no name to match and own
                 // score did not fit, so take the live player score
@@ -97,7 +128,17 @@
     for (const method of ["fillText", "strokeText"]) {
         const original = CanvasRenderingContext2D.prototype[method];
         CanvasRenderingContext2D.prototype[method] = function (text, ...args) {
-            const formatted = formatScore(text);
+            let point = null;
+            try {
+                const m = this.getTransform ? this.getTransform() : null;
+                const x = typeof args[0] === "number" ? args[0] : 0;
+                const y = typeof args[1] === "number" ? args[1] : 0;
+                point = m ? { x: m.a * x + m.c * y + m.e, y: m.b * x + m.d * y + m.f } : { x, y };
+            } catch { /* point stays null; name timing still applies */ }
+            if (typeof text === "string" && !/\d\.\dm\b/.test(text)
+                && knownNames().has(text.trim()))
+                lastNameDraw = { name: text.trim(), point, at: performance.now() };
+            const formatted = formatScore(text, point);
             if (formatted === text) return original.call(this, text, ...args);
             const font = this.font;
             const sizeMatch = /(\d+(?:\.\d+)?)px/.exec(font || "");
@@ -1463,6 +1504,7 @@ class ASMConsts {
                     window.__arenaCloserForm = !!data.arenaCloser;
                     if (typeof data.angle === "number") window.__arenaCloserAngle = data.angle;
                     if (typeof data.score === "number") window.__ownScore = data.score;
+                    if (typeof data.name === "string") window.__ownName = data.name;
                     if (Array.isArray(data.scoreboard)) window.__scoreboardScores = data.scoreboard;
                     if (Array.isArray(data.players)) window.__playerScores = data.players;
                     window.__renderStateAt = performance.now();
@@ -1474,6 +1516,7 @@ class ASMConsts {
                 window.__scoreboardScores = [];
                 window.__playerScores = [];
                 window.__ownScore = null;
+                window.__ownName = null;
                 console.log('[RenderState] closed');
             };
         } else {
