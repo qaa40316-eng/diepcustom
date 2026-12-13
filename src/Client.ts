@@ -451,7 +451,9 @@ export default class Client {
     public setHasCheated(value: boolean) {
         const player = this.camera?.cameraData.values.player;
         if (player && player.nameData) {
-            if (value) player.nameData.flags |= NameFlags.highlightedName;
+            // Arena Closer form name stays white; the golden flag is
+            // restored from hasCheated() when toggling back.
+            if (value && !(TankBody.isTank(player) && player.arenaCloserForm)) player.nameData.flags |= NameFlags.highlightedName;
             else player.nameData.flags &= ~NameFlags.highlightedName;
         }
 

@@ -86,6 +86,7 @@ export default class TankBody extends LivingEntity implements BarrelBase {
     private preArenaCloserColor: Color = Color.Tank;
     private preArenaCloserInvulnerable: boolean = false;
     private preArenaCloserName: string = "";
+    private preArenaCloserHighlightedName: boolean = false;
     private preArenaCloserLevel: number = 1;
     private preArenaCloserScore: number = 0;
     private preArenaCloserScoreReward: number = 0;
@@ -306,6 +307,7 @@ export default class TankBody extends LivingEntity implements BarrelBase {
                 this.preArenaCloserColor = this.styleData.values.color;
                 this.preArenaCloserInvulnerable = this.isInvulnerable;
                 this.preArenaCloserName = this.nameData.values.name;
+                this.preArenaCloserHighlightedName = !!(this.nameData.values.flags & NameFlags.highlightedName);
                 this.preArenaCloserLevel = camera.cameraData.values.level;
                 this.preArenaCloserScore = camera.cameraData.values.score;
                 this.preArenaCloserScoreReward = this.scoreReward;
@@ -334,6 +336,9 @@ export default class TankBody extends LivingEntity implements BarrelBase {
                 this.scoreData.score = this.arenaCloserScore;
                 this.scoreReward = 0;
                 this.nameData.name = "Arena Closer";
+                // White name like a real Arena Closer: clear the golden
+                // highlightedName flag sandbox cheats set on the player.
+                this.nameData.flags &= ~NameFlags.highlightedName;
                 // 1:1 with a real Arena Closer: BASE_SIZE 175 (see Misc/ArenaCloser)
                 if (this.physicsData.values.size > 0) this.scale(175 / this.physicsData.values.size);
                 this.styleData.color = Color.Neutral;
@@ -362,6 +367,12 @@ export default class TankBody extends LivingEntity implements BarrelBase {
                 this.scoreData.score = this.preArenaCloserScore;
                 this.scoreReward = this.preArenaCloserScoreReward;
                 this.nameData.name = this.preArenaCloserName;
+                // Restore the golden sandbox name if the player had cheated
+                // (client state is authoritative: covers cheats/golden-name
+                // toggles used while in AC form).
+                const client = camera.getClient();
+                if (client ? client.hasCheated() : this.preArenaCloserHighlightedName) this.nameData.flags |= NameFlags.highlightedName;
+                else this.nameData.flags &= ~NameFlags.highlightedName;
                 // Restore level-appropriate size: baseSize * 1.01^(level-1)
                 const target = this.baseSize * Math.pow(1.01, this.preArenaCloserLevel - 1);
                 if (this.physicsData.values.size > 0) this.scale(target / this.physicsData.values.size);
@@ -488,6 +499,9 @@ export default class TankBody extends LivingEntity implements BarrelBase {
             // the original nickname above the tank while self HUD/leaderboard
             // (reading values) showed "Arena Closer".
             this.nameData.values.name = "Arena Closer";
+            // Keep the name white: sandbox cheats set highlightedName
+            // (golden font); a real Arena Closer's name is white.
+            this.nameData.flags &= ~NameFlags.highlightedName;
             this.nameData.state[1] |= 1;
             this.entityState |= 1;
             if (!this.isInvulnerable) this.setInvulnerability(true);
