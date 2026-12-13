@@ -64,6 +64,8 @@ export interface BulletDefinition {
     count?: number;
     /** Per-group speed multipliers for count shots, split evenly (e.g. Shotgun 3 groups of 4). Relative to bullet.speed. */
     speedGroups?: number[];
+    /** Per-group size multipliers for count shots, split evenly. */
+    sizeGroups?: number[];
 }
 
 /**

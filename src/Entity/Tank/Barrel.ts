@@ -222,6 +222,11 @@ export default class Barrel extends ObjectEntity {
                     const group = Math.min(groups.length - 1, Math.floor(i / (count / groups.length)));
                     projectile.scaleSpeed(groups[group] / this.definition.bullet.speed);
                 }
+                const sizeGroups = this.definition.bullet.sizeGroups;
+                if (sizeGroups && sizeGroups.length && projectile instanceof Bullet) {
+                    const group = Math.min(sizeGroups.length - 1, Math.floor(i / (count / sizeGroups.length)));
+                    projectile.physicsData.values.size *= sizeGroups[group];
+                }
                 if (this.definition.bullet.sides) projectile.physicsData.values.sides = this.definition.bullet.sides;
 
                 if (this.definition.bullet.color) projectile.styleData.values.color = this.definition.bullet.color;
