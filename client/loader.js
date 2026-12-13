@@ -35,8 +35,12 @@
 // 1.02m. The server now updates the scoreboard every tick and
 // leaderboard text prefers the live player list (see formatScore),
 // so leaderboard XP syncs immediately past 1.00m; the snapshot is
-// only the fallback for name matching there. Fallback when no
-// raw score matches: append the extra "0" as before.
+// only the fallback for name matching there. Name-matched scores
+// are never hard-gated on the WASM text's 0.1m bucket: AC-form XP
+// jumps (boss/shiny hexagon) cross buckets before the WASM
+// leaderboard text catches up, and gating froze the row at the
+// pad fallback ("1.00m"). Fallback when no raw score matches:
+// append the extra "0" as before.
 // The extra digit makes the string wider than the slot the WASM client
 // measured/positioned for "1.0m", which clipped the trailing "m".
 // Shrink the font just enough that the rewritten text occupies the
@@ -84,23 +88,39 @@
             // their arrival order is not guaranteed; the live list is
             // the same realtime source the above-tank text uses, which
             // keeps leaderboard and above-tank XP in sync past 1.00m.
-            // approxMatches still guards the bucket, so a live score
-            // that has already crossed into the next 0.1m falls through
-            // to the snapshot value the WASM bar was drawn from.
+            // The name in the text is an exact identity match, so the
+            // 0.1m bucket must NOT hard-gate it: Arena Closer form
+            // gains XP in huge jumps (boss 30k, shiny hexagon 150k),
+            // so the live score crosses into the next bucket long
+            // before the WASM leaderboard text (drawn from the game
+            // socket, possibly interpolated) catches up. Gating on
+            // the bucket rejected the live score, the snapshot entry
+            // (same live value) failed the same check, and the row
+            // fell through to the pad fallback -- stuck at "1.00m"
+            // while the tank above already showed the real score.
+            // Bucket match is only a preference for telling same-name
+            // players apart; with no bucket match, take the
+            // name-matched score nearest the displayed value.
+            const pickByName = candidates => {
+                const named = candidates.filter(e => e && e.name
+                    && text.includes(e.name) && typeof e.score === "number"
+                    && e.score >= 1e6);
+                if (named.length === 0) return null;
+                const inBucket = named.filter(e => approxMatches(e.score, int, dec));
+                if (inBucket.length > 0) return inBucket[0].score;
+                const shown = parseFloat(`${int}.${dec}`) * 1e6;
+                return named.reduce((best, e) =>
+                    Math.abs(e.score - shown) < Math.abs(best.score - shown) ? e : best).score;
+            };
             if (!/^\s*\d+\.\dm\s*$/.test(text)) {
-                const liveByName = (Array.isArray(window.__playerScores) ? window.__playerScores : [])
-                    .filter(e => e && e.name && text.includes(e.name)
-                        && typeof e.score === "number" && approxMatches(e.score, int, dec));
-                // Live list arrives sorted by score desc; same name +
-                // same bucket is indistinguishable, take the highest.
-                if (liveByName.length > 0) return formatMillions(liveByName[0].score);
-            }
-            const byName = entries.filter(e => e.name && text.includes(e.name));
-            if (byName.length === 1) return formatMillions(byName[0].score);
-            if (byName.length > 1) {
-                // Same name + same 1-decimal display: indistinguishable
-                // in the drawn text; use the first (highest ranked).
-                return formatMillions(byName[0].score);
+                const liveScore = pickByName(
+                    Array.isArray(window.__playerScores) ? window.__playerScores : []);
+                if (liveScore !== null) return formatMillions(liveScore);
+                // No live list yet: snapshot by name, same no-hard-gate
+                // rule (snapshot values are current server scores).
+                const snapshotScore = pickByName(
+                    Array.isArray(window.__scoreboardScores) ? window.__scoreboardScores : []);
+                if (snapshotScore !== null) return formatMillions(snapshotScore);
             }
             if (/^\s*\d+\.\dm\s*$/.test(text) && lastNameDraw
                 && performance.now() - lastNameDraw.at < 100
@@ -108,17 +128,24 @@
                     || (Math.abs(point.x - lastNameDraw.point.x) < 200
                         && point.y >= lastNameDraw.point.y - 20
                         && point.y - lastNameDraw.point.y < 200))) {
+                // Same no-hard-bucket-gate rule as the leaderboard:
+                // the name drawn right above this score is an exact
+                // identity, and AC-form XP jumps cross buckets before
+                // the WASM text catches up. Bucket match only breaks
+                // ties between same-name players.
                 const named = (Array.isArray(window.__playerScores) ? window.__playerScores : [])
                     .filter(e => e && e.name === lastNameDraw.name
-                        && typeof e.score === "number" && approxMatches(e.score, int, dec));
+                        && typeof e.score === "number" && e.score >= 1e6);
                 if (named.length > 0) {
+                    const inBucket = named.filter(e => approxMatches(e.score, int, dec));
+                    const pool = inBucket.length > 0 ? inBucket : named;
                     const shown = parseFloat(`${int}.${dec}`) * 1e6;
-                    return formatMillions(named.reduce((best, e) =>
+                    return formatMillions(pool.reduce((best, e) =>
                         Math.abs(e.score - shown) < Math.abs(best.score - shown) ? e : best).score);
                 }
                 if (lastNameDraw.name === window.__ownName
                     && typeof window.__ownScore === "number"
-                    && approxMatches(window.__ownScore, int, dec))
+                    && window.__ownScore >= 1e6)
                     return formatMillions(window.__ownScore);
             }
             if (/^\s*\d+\.\dm\s*$/.test(text)) {
