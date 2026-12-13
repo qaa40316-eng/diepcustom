@@ -60,8 +60,8 @@ export default class Minion extends Drone implements BarrelBase {
     /** Size of the focus the minions orbit. */
     public static FOCUS_RADIUS = 800 ** 2;
 
-    /** The minion's barrel */
-    private minionBarrel: Barrel;
+    /** The minion's barrel (factory minions only; variants use their tank barrels) */
+    private minionBarrel: Barrel | null = null;
     /** Variant tank barrels (Decade minions), empty for factory minions. */
     private variantBarrels: Barrel[] = [];
     private variantAddon: Addon | null = null;
@@ -97,17 +97,29 @@ export default class Minion extends Drone implements BarrelBase {
 
         const variant = variantTankId !== undefined ? TankDefinitions[variantTankId] : null;
         if (variant) {
-            // Decade minion: a real lvl 1-30 tank class, green, autonomous AI.
+            // Decade minion: a real lvl 15/30 tank class (Twin/Sniper/Machine
+            // Gun/Flank Guard at 15, Tri-Angle/Destroyer/Overseer/Smasher at
+            // 30), green, autonomous AI. Body size/health/body-damage follow
+            // a real tank of that level (TankBody: size 50*1.01^(lvl-1),
+            // maxHealth + 2*(lvl-1)), NOT the factory-minion bullet fields:
+            // the spawner bullet's compensated health/damage would otherwise
+            // give ~13 HP and ~29 body damage. Bullet stats get the factory
+            // minion treatment (bullet health 4 / damage 0.7 baseline in the
+            // Factory definition) via a mild x1.5 for the missing stat points.
             this.variantTankId = variantTankId!;
             this.styleData.values.color = Color.Shiny;
             this.ai.viewRange = 1400;
             this.reloadTime = 11;
-            if (variant.name === "Smasher") this.damagePerTick *= 1.5;
+            const level = variant.levelRequirement || 15;
+            this.physicsData.values.size = 50 * Math.pow(1.01, level - 1);
+            this.scaleFactor = this.physicsData.values.size / 50;
+            this.healthData.values.health = this.healthData.values.maxHealth =
+                variant.maxHealth + 2 * (level - 1);
+            this.damagePerTick = variant.name === "Smasher" ? 12 : 8;
             this.variantBarrels = variant.barrels.map((def) => new Barrel(this, {
                 ...def,
                 bullet: {
                     ...def.bullet,
-                    // 0 stat points here vs a lvl 15-30 tank's points: mild compensation.
                     damage: def.bullet.damage * 1.5,
                     health: def.bullet.health * 1.5,
                     color: Color.Shiny
@@ -116,8 +128,10 @@ export default class Minion extends Drone implements BarrelBase {
             const addonId = variant.postAddon || variant.preAddon;
             const AddonConstructor = addonId ? AddonById[addonId] : null;
             if (AddonConstructor) this.variantAddon = new AddonConstructor(this);
-            // Decorative placeholder so tickMixin/typing stay uniform; never fires.
-            this.minionBarrel = new Barrel(this, { ...MinionBarrelDefinition, bullet: { ...MinionBarrelDefinition.bullet, count: 0 } });
+            // NO factory placeholder barrel here: the old count:0 barrel was
+            // still rendered (85x50.4, wider than every variant barrel and
+            // created last, so on top), which is why every variant looked
+            // like a plain factory minion with a single wide front barrel.
         } else {
             this.minionBarrel = new Barrel(this, MinionBarrelDefinition);
         }
