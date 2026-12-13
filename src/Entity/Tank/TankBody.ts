@@ -461,7 +461,7 @@ export default class TankBody extends LivingEntity implements BarrelBase {
         if (this.arenaCloserForm && !mouseMoved && tick - this.lastMouseMoveTick >= 25) {
             // Like original AC passiveRotation (AI.PASSIVE_ROTATION = 0.01/tick):
             // barrel slowly rotates on its own while mouse is idle (~1s).
-            this.arenaCloserIdleAngle += 0.03;
+            this.arenaCloserIdleAngle -= 0.01;
             this.positionData.angle = this.arenaCloserIdleAngle;
             // Force angle dirty every tick so update packet always carries
             // the rotating angle even when not firing (client barrel visual).

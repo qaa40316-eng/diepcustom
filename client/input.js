@@ -94,7 +94,7 @@ window.setupInput = () => {
         }
         const dt = Math.min((now - syntheticLastFrame) / 1000, 0.1);
         syntheticLastFrame = now;
-        syntheticAngle += 0.75 * dt;
+        syntheticAngle -= 0.25 * dt;
         const radius = Math.min(canvas.width, canvas.height) * 0.25;
         window.input.mouse(
             canvas.width / 2 + Math.cos(syntheticAngle) * radius,
