@@ -7205,7 +7205,7 @@
    {
     "angle": 0,
     "offset": 0,
-    "size": 95,
+    "size": 140,
     "width": 42.299999,
     "delay": 0,
     "reload": 4,
@@ -7228,7 +7228,7 @@
    {
     "angle": 0,
     "offset": 0,
-    "size": 80,
+    "size": 120,
     "width": 53.55,
     "delay": 0,
     "reload": 4,
@@ -7238,7 +7238,7 @@
     "addon": null,
     "bullet": {
      "type": "firework",
-     "sizeRatio": 1.3333333333333333,
+     "sizeRatio": 0.7,
      "health": 4,
      "damage": 0.7,
      "speed": 0.4,
@@ -7251,7 +7251,7 @@
    {
     "angle": 0,
     "offset": 0,
-    "size": 60,
+    "size": 90,
     "width": 67.499995,
     "delay": 0,
     "reload": 4,
