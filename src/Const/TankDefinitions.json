@@ -9683,15 +9683,15 @@
   "speed": 1.0,
   "maxHealth": 50,
   "preAddon": null,
-  "postAddon": "autoturret",
+  "postAddon": "decadeturret",
   "sides": 10,
   "borderWidth": 15,
   "barrels": [
    {
     "angle": 0.0,
     "offset": 0.0,
-    "size": 53.6536,
-    "width": 32.19216,
+    "size": 80,
+    "width": 36,
     "delay": 0.0,
     "reload": 3.0,
     "recoil": 1.0,
@@ -9706,9 +9706,20 @@
      "speed": 0.56,
      "scatterRate": 1.0,
      "lifeLength": -1,
-     "absorbtionFactor": 1.2
+     "absorbtionFactor": 1.2,
+     "color": 7,
+     "minionVariants": [
+      1,
+      7,
+      6,
+      8,
+      9,
+      10,
+      11,
+      36
+     ]
     },
-    "distance": 51.563198,
+    "distance": 0,
     "droneCount": 2,
     "canControlDrones": true,
     "forceFire": true
@@ -9716,8 +9727,8 @@
    {
     "angle": 1.256637,
     "offset": 0.0,
-    "size": 53.6536,
-    "width": 32.19216,
+    "size": 80,
+    "width": 36,
     "delay": 0.0,
     "reload": 3.0,
     "recoil": 1.0,
@@ -9732,9 +9743,20 @@
      "speed": 0.56,
      "scatterRate": 1.0,
      "lifeLength": -1,
-     "absorbtionFactor": 1.2
+     "absorbtionFactor": 1.2,
+     "color": 7,
+     "minionVariants": [
+      1,
+      7,
+      6,
+      8,
+      9,
+      10,
+      11,
+      36
+     ]
     },
-    "distance": 51.563198,
+    "distance": 0,
     "droneCount": 2,
     "canControlDrones": true,
     "forceFire": true
@@ -9742,8 +9764,8 @@
    {
     "angle": 2.513274,
     "offset": 0.0,
-    "size": 53.6536,
-    "width": 32.19216,
+    "size": 80,
+    "width": 36,
     "delay": 0.0,
     "reload": 3.0,
     "recoil": 1.0,
@@ -9758,9 +9780,20 @@
      "speed": 0.56,
      "scatterRate": 1.0,
      "lifeLength": -1,
-     "absorbtionFactor": 1.2
+     "absorbtionFactor": 1.2,
+     "color": 7,
+     "minionVariants": [
+      1,
+      7,
+      6,
+      8,
+      9,
+      10,
+      11,
+      36
+     ]
     },
-    "distance": 51.563198,
+    "distance": 0,
     "droneCount": 2,
     "canControlDrones": true,
     "forceFire": true
@@ -9768,8 +9801,8 @@
    {
     "angle": 3.769911,
     "offset": 0.0,
-    "size": 53.6536,
-    "width": 32.19216,
+    "size": 80,
+    "width": 36,
     "delay": 0.0,
     "reload": 3.0,
     "recoil": 1.0,
@@ -9784,9 +9817,20 @@
      "speed": 0.56,
      "scatterRate": 1.0,
      "lifeLength": -1,
-     "absorbtionFactor": 1.2
+     "absorbtionFactor": 1.2,
+     "color": 7,
+     "minionVariants": [
+      1,
+      7,
+      6,
+      8,
+      9,
+      10,
+      11,
+      36
+     ]
     },
-    "distance": 51.563198,
+    "distance": 0,
     "droneCount": 2,
     "canControlDrones": true,
     "forceFire": true
@@ -9794,8 +9838,8 @@
    {
     "angle": 5.026548,
     "offset": 0.0,
-    "size": 53.6536,
-    "width": 32.19216,
+    "size": 80,
+    "width": 36,
     "delay": 0.0,
     "reload": 3.0,
     "recoil": 1.0,
@@ -9810,9 +9854,20 @@
      "speed": 0.56,
      "scatterRate": 1.0,
      "lifeLength": -1,
-     "absorbtionFactor": 1.2
+     "absorbtionFactor": 1.2,
+     "color": 7,
+     "minionVariants": [
+      1,
+      7,
+      6,
+      8,
+      9,
+      10,
+      11,
+      36
+     ]
     },
-    "distance": 51.563198,
+    "distance": 0,
     "droneCount": 2,
     "canControlDrones": true,
     "forceFire": true

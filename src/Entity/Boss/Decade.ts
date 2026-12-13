@@ -18,8 +18,7 @@
 
 import GameServer from "../../Game";
 import Barrel from "../Tank/Barrel";
-import AutoTurret from "../Tank/AutoTurret";
-import { BarrelDefinition } from "../../Const/TankDefinitions";
+import { createDecadeTurret } from "../Tank/AutoTurret";
 import TankDefinitions from "../../Const/TankDefinitions";
 import AbstractBoss from "./AbstractBoss";
 
@@ -52,42 +51,29 @@ export default class Decade extends AbstractBoss {
         this.healthData.values.health = this.healthData.values.maxHealth = 10000;
         this.scoreReward = 100000 * this.game.arena.shapeScoreRewardMultiplier;
 
+        // Spawner size (80x36, distance 0; 60x20 rendered invisible -
+        // too narrow for its length and tip inside the 67-radius body),
+        // green minions and the
+        // lvl 15/30 variant pool live in TankDefinitions[81], shared
+        // with the player-playable Sandbox Decade. Boss-only deltas:
+        // autonomous minions (player keeps mouse control) and the
+        // 0-stat-point compensation multipliers.
         TankDefinitions[81]!.barrels.forEach((barrelDefinition) => {
-            // Autonomous minions: not steered by the boss AI's inputs.
-            // Spawner appearance: pack def (53.65x32.19, distance 51.56)
-            // renders fully outside the body (150x90 trapezoid at ~219
-            // from center) after the x2.8 boss scale - far bigger than
-            // other summoner bosses (Guardian 100x71.4 / Summoner
-            // 135x71.4, mostly behind the body, ~5-29 protruding).
-            // 60x20 at distance 0 renders 168x56 with only ~28
-            // protruding past the 140-radius body, like Summoner.
-            const def = Object.assign({}, barrelDefinition, { delay: 0, canControlDrones: false, size: 60, width: 20, distance: 0 });
+            const def = Object.assign({}, barrelDefinition, { delay: 0, canControlDrones: false });
             def.bullet = Object.assign({}, def.bullet, {
                 speed: def.bullet.speed * 2.05,
                 damage: def.bullet.damage * 4,
-                health: def.bullet.health * 6.25,
-                color: Color.Shiny,
-                // Twin, Machine Gun, Sniper, Flank Guard, Tri-Angle, Destroyer, Overseer, Smasher
-                minionVariants: [1, 7, 6, 8, 9, 10, 11, 36]
+                health: def.bullet.health * 6.25
             });
             this.barrels.push(new Barrel(this, def));
         });
 
         this.scale(Math.pow(1.01, 75 - 1) * (67 / 50)); // Level 75 size, pack body size 67
 
-        // Central Triple Shot turret, barrels closer than Triple Shot's
-        // +/-45deg: +/-22.5deg, tips ~21.5 apart vs 29.4 width = slight overlap.
-        // Barrel defs are pre-divided by scaleFactor: AutoTurret/Barrel
+        // Central Triple Shot turret (shared with playable Decade);
+        // barrel sizes pre-divided by scaleFactor, as AutoTurret/Barrel
         // multiply sizes by the owner's scaleFactor again.
-        const sf = this.scaleFactor;
-        const turretBarrel = (angle: number): BarrelDefinition => ({
-            angle, offset: 0, size: 55 / sf, width: (42 * 0.7) / sf, delay: 0,
-            reload: 1, recoil: 0.3, isTrapezoid: false, trapezoidDirection: 0, addon: null,
-            bullet: { type: "bullet", health: 1, damage: 0.65, speed: 1.2, scatterRate: 1, lifeLength: 1, sizeRatio: 1, absorbtionFactor: 1, color: Color.Shiny }
-        });
-        const turret = new AutoTurret(this, turretBarrel(0), 12);
-        new Barrel(turret, turretBarrel(-Math.PI / 8));
-        new Barrel(turret, turretBarrel(Math.PI / 8));
+        createDecadeTurret(this, 12, 1 / this.scaleFactor);
     }
 
     public tick(tick: number) {

@@ -53,6 +53,33 @@ export const AutoTurretDefinition: BarrelDefinition = {
 }
 
 /**
+ * Decade's central Triple Shot turret barrel, shared by the boss and
+ * the player-playable (Sandbox) Decade so both stay in sync: barrels
+ * at -22.5deg / 0 / +22.5deg (closer than Triple Shot's +/-45deg,
+ * tips ~21.5 apart vs 29.4 width = slight overlap), green bullets.
+ * `scale` pre-divides sizes for owners whose scaleFactor would
+ * otherwise inflate the barrels (the boss, scaleFactor ~2.8).
+ */
+export const decadeTurretBarrel = (angle: number, scale: number = 1): BarrelDefinition => ({
+    angle, offset: 0, size: 55 * scale, width: (42 * 0.7) * scale, delay: 0,
+    reload: 1, recoil: 0.3, isTrapezoid: false, trapezoidDirection: 0, addon: null,
+    bullet: { type: "bullet", health: 1, damage: 0.65, speed: 1.2, scatterRate: 1, lifeLength: 1, sizeRatio: 1, absorbtionFactor: 1, color: Color.Shiny }
+});
+
+/** Builds Decade's triple turret on `owner` (boss or playable tank). */
+export function createDecadeTurret(owner: BarrelBase, baseSize: number = 25, barrelScale: number = 1): AutoTurret {
+    const turret = new AutoTurret(owner, decadeTurretBarrel(0, barrelScale), baseSize);
+    new Barrel(turret, decadeTurretBarrel(-Math.PI / 8, barrelScale));
+    new Barrel(turret, decadeTurretBarrel(Math.PI / 8, barrelScale));
+    // Center barrel on top: it is created first (AutoTurret constructor),
+    // so the two side barrels would otherwise render over it where the
+    // three slightly-overlapping barrels cross. zIndex is assigned in
+    // creation order, so bump the center barrel past both side barrels.
+    turret.turret.styleData.zIndex += 3;
+    return turret;
+}
+
+/**
  * Auto Turret Barrel + Barrel Base
  */
 export default class AutoTurret extends ObjectEntity {

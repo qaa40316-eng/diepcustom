@@ -18,7 +18,7 @@
 
 import GameServer from "../../Game";
 import ObjectEntity from "../Object";
-import AutoTurret from "./AutoTurret";
+import AutoTurret, { createDecadeTurret } from "./AutoTurret";
 
 import { Color, PositionFlags, PhysicsFlags, StyleFlags } from "../../Const/Enums";
 import { BarrelBase } from "./TankBody";
@@ -261,6 +261,15 @@ class AutoTurretAddon extends Addon {
     }
 }
 
+/** Decade's central Triple Shot turret (boss + playable Sandbox Decade). */
+class DecadeTurretAddon extends Addon {
+    public constructor(owner: BarrelBase) {
+        super(owner);
+
+        createDecadeTurret(owner);
+    }
+}
+
 /** Smasher + Centered Auto Turret addon. */
 class AutoSmasherAddon extends Addon {
     public constructor(owner: BarrelBase) {
@@ -444,6 +453,7 @@ export const AddonById: Record<addonId, typeof Addon | null> = {
     smasher: SmasherAddon,
     landmine: LandmineAddon,
     autoturret: AutoTurretAddon,
+    decadeturret: DecadeTurretAddon,
     // not part of diep
     weirdspike: WeirdSpikeAddon,
     auto7: Auto7Addon,
