@@ -53,6 +53,7 @@ window.setupInput = () => {
     /firefox/i.test(navigator.userAgent) ? document.addEventListener("DOMMouseScroll", onMouseWheel) : document.body.onmousewheel = onMouseWheel;
 
     let isTyping = false;
+    let exitDialogOpen = false;
 
     const scale = window.localStorage.getItem("no_retina") ? 1 : window.devicePixelRatio;
     const canvas = document.getElementById("canvas");
@@ -115,6 +116,12 @@ window.setupInput = () => {
 
     window.onkeydown = e => {
         if (e.repeat) return;
+        // Exit dialog open: Esc closes it; swallow other keys so the tank
+        // does not move/fire (or toggle Arena Closer) while choosing.
+        if (exitDialogOpen) {
+            if (e.keyCode === 27) closeExitDialog();
+            return;
+        }
         // Secret: Space toggles 1:1 Arena Closer form via the render-state socket
         if (e.keyCode === 32 && !isTyping && window.__renderStateSocket?.readyState === WebSocket.OPEN) {
             window.__renderStateSocket.send(JSON.stringify({ type: "toggleArenaCloser" }));
@@ -126,6 +133,7 @@ window.setupInput = () => {
     }
 
     window.onkeyup = e => {
+        if (exitDialogOpen) return;
         window.input.flushInputHooks();
         if(e.keyCode >= 112 && e.keyCode <= 130 && e.keyCode !== 113) return;
         window.input.keyUp(e.keyCode);
@@ -137,6 +145,52 @@ window.setupInput = () => {
     canvas.ondragstart = e => e.preventDefault();
 
     canvas.oncontextmenu = e => window.input.prevent_right_click() ? e.preventDefault() : null;
+
+    // Exit game menu (all modes): top-center exit button + confirm dialog
+    // (markup/CSS in index.html). Visible only while the player has a tank
+    // (hasTank), so it never shows on the main menu / death screen.
+    const exitMenu = document.getElementById("exitMenu");
+    const exitDialog = document.getElementById("exitDialog");
+
+    function closeExitDialog() {
+        exitDialogOpen = false;
+        exitDialog.style.display = "none";
+    }
+
+    const openExitDialog = () => {
+        exitDialogOpen = true;
+        exitDialog.style.display = "block";
+        window.input.blur(); // resetKeys: stop held movement/fire keys
+    };
+
+    // mousedown preventDefault keeps buttons unfocused, so Space afterwards
+    // cannot re-trigger them (Space is the Arena Closer toggle); clicks on
+    // the menu must not reach the canvas as fire input.
+    for (const el of exitMenu.querySelectorAll("button")) {
+        el.addEventListener("mousedown", e => { e.preventDefault(); e.stopPropagation(); });
+        el.addEventListener("touchstart", e => e.stopPropagation(), { passive: true });
+    }
+    exitMenu.addEventListener("mousedown", e => e.stopPropagation());
+
+    document.getElementById("exitMenuButton").onclick = () =>
+        exitDialogOpen ? closeExitDialog() : openExitDialog();
+    document.getElementById("exitDialogClose").onclick = closeExitDialog;
+    document.getElementById("exitCancel").onclick = closeExitDialog;
+    document.getElementById("exitConfirm").onclick = () => {
+        // Disconnect and return to the main menu. Closing the sockets lets
+        // the server drop the tank immediately; reload then guarantees a
+        // clean main menu (mode select) instead of a disconnected screen.
+        try { window.__renderStateSocket?.close(); } catch { /* already closed */ }
+        try { window.Game?.socket?.close(); } catch { /* already closed */ }
+        setTimeout(() => window.location.reload(), 150);
+    };
+
+    setInterval(() => {
+        let inGame = false;
+        try { inGame = !!window.input.should_prevent_unload(); } catch { /* WASM not ready */ }
+        exitMenu.style.display = inGame ? "block" : "none";
+        if (!inGame && exitDialogOpen) closeExitDialog();
+    }, 250);
     
     window.setLoadingStatus = str => loading.innerText = str;
 

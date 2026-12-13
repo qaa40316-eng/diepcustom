@@ -70,6 +70,115 @@
             border: 0;
             outline: none;
           }
+
+          /* Exit game menu (all modes): top-center so it never covers the
+             upgrade panel (top-left), leaderboard (top-right) or minimap.
+             Shown only while the player has a tank; see input.js. */
+          #exitMenu {
+            display: none;
+            position: absolute;
+            top: 10px;
+            left: 50%;
+            transform: translateX(-50%);
+            z-index: 10;
+            font-family: "Ubuntu", "Microsoft JhengHei", sans-serif;
+            user-select: none;
+            -webkit-user-select: none;
+          }
+
+          #exitMenuButton {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            width: 52px;
+            height: 52px;
+            margin: 0 auto;
+            padding: 0;
+            border: 0;
+            border-radius: 9px;
+            background-color: rgba(125, 125, 125, 0.85);
+            cursor: pointer;
+          }
+
+          #exitMenuButton:hover {
+            background-color: rgba(145, 145, 145, 0.9);
+          }
+
+          #exitDialog {
+            display: none;
+            width: 300px;
+            max-width: calc(100vw - 24px);
+            margin-top: 8px;
+            padding: 18px 20px 20px;
+            border-radius: 10px;
+            background-color: rgba(125, 125, 125, 0.92);
+            box-shadow: 0 4px 18px rgba(0, 0, 0, 0.35);
+            box-sizing: border-box;
+          }
+
+          #exitDialogHeader {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+          }
+
+          #exitDialogTitle {
+            color: #FFFFFF;
+            font-size: 24px;
+            font-weight: bold;
+            text-shadow: 0 2px 0 rgba(0, 0, 0, 0.25);
+          }
+
+          #exitDialogClose {
+            width: 44px;
+            height: 44px;
+            padding: 0;
+            border: 0;
+            border-radius: 8px;
+            background-color: rgba(160, 160, 160, 0.9);
+            color: #FFFFFF;
+            font-size: 20px;
+            font-weight: bold;
+            cursor: pointer;
+          }
+
+          #exitDialogDivider {
+            height: 2px;
+            margin: 14px 0 18px;
+            background-color: rgba(0, 0, 0, 0.18);
+          }
+
+          .exitDialogAction {
+            display: block;
+            width: 100%;
+            height: 58px;
+            padding: 0;
+            border: 0;
+            border-radius: 9px;
+            color: #FFFFFF;
+            font-family: inherit;
+            font-size: 24px;
+            font-weight: bold;
+            text-shadow: 0 2px 0 rgba(0, 0, 0, 0.25);
+            cursor: pointer;
+          }
+
+          #exitConfirm {
+            background-color: #E5484D;
+            margin-bottom: 14px;
+          }
+
+          #exitConfirm:hover {
+            background-color: #F0555A;
+          }
+
+          #exitCancel {
+            background-color: #1B9BD8;
+          }
+
+          #exitCancel:hover {
+            background-color: #2AABE8;
+          }
         </style>
 
         <link href="https://fonts.googleapis.com/css?family=Ubuntu:700" rel="stylesheet" type="text/css" />
@@ -80,6 +189,26 @@
         <canvas id="canvas" width="800" height="800"></canvas>
         <div style="font-family:'Ubuntu'">&nbsp;</div>
         <div id="textInputContainer"><input id="textInput"></div>
+
+        <!-- Exit game menu: logic in input.js (setupInput) -->
+        <div id="exitMenu">
+            <button id="exitMenuButton" title="退出遊戲" aria-label="退出遊戲">
+                <svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/>
+                    <polyline points="16 17 21 12 16 7"/>
+                    <line x1="21" y1="12" x2="9" y2="12"/>
+                </svg>
+            </button>
+            <div id="exitDialog" role="dialog" aria-label="退出遊戲？">
+                <div id="exitDialogHeader">
+                    <span id="exitDialogTitle">退出遊戲？</span>
+                    <button id="exitDialogClose" aria-label="關閉">✕</button>
+                </div>
+                <div id="exitDialogDivider"></div>
+                <button id="exitConfirm" class="exitDialogAction">確定</button>
+                <button id="exitCancel" class="exitDialogAction">取消</button>
+            </div>
+        </div>
         
         <!-- Third party library for dynmically modifying wasm files on the fly-->
         <script src ="https://cdn.jsdelivr.net/gh/Qwokka/wail.min.js@5e32d36bd7a5e0830d1ff4b64d3587aea13f77da/wail.min.js" crossorigin="anonymous"></script>
