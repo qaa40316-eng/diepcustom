@@ -17,14 +17,47 @@
 */
 
 // Format leaderboard scores with two decimals (1.0m -> 1.00m).
-// The extra "0" makes the string wider than the slot the WASM client
+// Rule (user-specified): 1005000 -> 1.00m, 1005001 -> 1.01m, i.e.
+// round to 2 decimals of millions with exact halves staying down.
+// The WASM text alone ("1.0m") cannot distinguish those, so the raw
+// scoreboard scores arrive via render-state (window.__scoreboardScores,
+// plus own score in window.__ownScore) and are matched by the player
+// name in the drawn text. Fallback when no raw score matches: append
+// the extra "0" as before.
+// The extra digit makes the string wider than the slot the WASM client
 // measured/positioned for "1.0m", which clipped the trailing "m".
 // Shrink the font just enough that the rewritten text occupies the
 // exact width of the original, so the full "1.00m" fits in place.
 (function () {
-    const formatScore = text => typeof text === "string"
-        ? text.replace(/(\d+)\.(\d)m\b/g, (match, int, dec) => `${int}.${dec}0m`)
-        : text;
+    const formatMillions = score => {
+        const units = Math.ceil(score / 10000 - 0.5 - 1e-9);
+        return `${(units / 100).toFixed(2)}m`;
+    };
+    const approxMatches = (score, int, dec) => {
+        const shown = `${int}.${dec}`;
+        const m = score / 1e6;
+        return (Math.trunc(m * 10) / 10).toFixed(1) === shown
+            || m.toFixed(1) === shown;
+    };
+    const formatScore = text => {
+        if (typeof text !== "string" || !/\d\.\dm\b/.test(text)) return text;
+        return text.replace(/(\d+)\.(\d)m\b/g, (match, int, dec) => {
+            const entries = Array.isArray(window.__scoreboardScores)
+                ? window.__scoreboardScores.filter(e => e && typeof e.score === "number" && approxMatches(e.score, int, dec))
+                : [];
+            const byName = entries.filter(e => e.name && text.includes(e.name));
+            if (byName.length === 1) return formatMillions(byName[0].score);
+            if (byName.length > 1) {
+                // Same name + same 1-decimal display: indistinguishable
+                // in the drawn text; use the first (highest ranked).
+                return formatMillions(byName[0].score);
+            }
+            if (typeof window.__ownScore === "number" && approxMatches(window.__ownScore, int, dec)
+                && !text.includes(" - ")) return formatMillions(window.__ownScore);
+            if (entries.length === 1) return formatMillions(entries[0].score);
+            return `${int}.${dec}0m`;
+        });
+    };
     for (const method of ["fillText", "strokeText"]) {
         const original = CanvasRenderingContext2D.prototype[method];
         CanvasRenderingContext2D.prototype[method] = function (text, ...args) {
@@ -1393,12 +1426,16 @@ class ASMConsts {
                     const data = JSON.parse(e.data);
                     window.__arenaCloserForm = !!data.arenaCloser;
                     if (typeof data.angle === "number") window.__arenaCloserAngle = data.angle;
+                    if (typeof data.score === "number") window.__ownScore = data.score;
+                    if (Array.isArray(data.scoreboard)) window.__scoreboardScores = data.scoreboard;
                     window.__renderStateAt = performance.now();
                 } catch { /* ignore malformed render-state */ }
             };
             rs.onclose = () => {
                 if (window.__renderStateSocket === rs) window.__renderStateSocket = null;
                 window.__arenaCloserForm = false;
+                window.__scoreboardScores = [];
+                window.__ownScore = null;
                 console.log('[RenderState] closed');
             };
         } else {

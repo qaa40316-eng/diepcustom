@@ -70,6 +70,15 @@ function startRenderStream(pairing: RenderPairing) {
         const player: any = cam?.cameraData?.values?.player;
         const body: any = player?.rootParent ?? player;
         if (!body?.positionData?.values) return;
+        // Raw scoreboard scores: client needs them to format "1.00m"
+        // (1005000 -> 1.00m, 1005001 -> 1.01m); WASM text is only "1.0m".
+        const arena: any = (pairing.client as any)?.game?.arena?.arenaData?.values;
+        const scoreboard = arena
+            ? Array.from({ length: arena.scoreboardAmount || 0 }, (_, i) => ({
+                name: arena.scoreboardNames.values[i],
+                score: arena.scoreboardScores.values[i]
+            }))
+            : [];
         try {
             pairing.renderWs.send(JSON.stringify({
                 tick: ++pairing.seq,
@@ -84,7 +93,9 @@ function startRenderStream(pairing: RenderPairing) {
                 size: body.physicsData?.values?.size ?? 50,
                 vx: body.velocity?.x ?? 0,
                 vy: body.velocity?.y ?? 0,
-                arenaCloser: !!body.arenaCloserForm
+                arenaCloser: !!body.arenaCloserForm,
+                score: cam.cameraData.values.score,
+                scoreboard
             }));
         } catch { /* socket closing; close handler cleans up */ }
     }, 40); // 25/s
