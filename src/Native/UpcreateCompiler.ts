@@ -24,17 +24,6 @@ import { CameraEntity } from "./Camera";
 import { Entity } from "./Entity";
 
 
-/** Own Firework barrels are replaced client-side by the exact SVG overlay
-    (client/firework-overlay.js), so hide the WASM barrels for that viewer
-    only, and only once the overlay reported ready. Everyone else, and the
-    upgrade-menu icon (tank definition), keep the normal barrels. */
-const viewerOpacity = (camera, entity) => {
-    const player = camera?.cameraData?.values?.player;
-    if (entity.barrelData && player && entity.relationsData?.values?.parent === player
-        && camera.cameraData.values.tank === Tank.Firework
-        && camera.getClient?.()?.fireworkOverlayReady) return 0;
-    return entity.styleData.values.opacity;
-};
 
 /** Entity creation compiler function... Run! */
 export const compileCreation = (camera: CameraEntity, w: Writer, entity: Entity) => {
@@ -121,7 +110,7 @@ export const compileCreation = (camera: CameraEntity, w: Writer, entity: Entity)
     if (hasRelations) w.entid(entity.relationsData.values.owner);
     if (hasHealth) w.float(entity.healthData.values.health);
     if (hasCamera) w.float(entity.cameraData.values.cameraY);
-    if (hasStyle) w.float(viewerOpacity(camera, entity));
+    if (hasStyle) w.float(entity.styleData.values.opacity);
     if (hasBarrel) w.float(entity.barrelData.values.reloadTime);
     if (hasCamera) for (at = 0; at < 8; ++at) w.stringNT(entity.cameraData.values.statNames.values[at]);
     if (hasCamera) w.float(entity.cameraData.values.cameraX);
@@ -209,7 +198,7 @@ export const compileUpdate = (camera: Camera, w: Writer, entity: Entity) => {
     if (hasRelations) if (entity.relationsData.state[1]) {w.u8((49 - at) ^ 1); at = 49; w.entid(entity.relationsData.values.owner);};
     if (hasHealth) if (entity.healthData.state[1]) {w.u8((50 - at) ^ 1); at = 50; w.float(entity.healthData.values.health);};
     if (hasCamera) if (entity.cameraData.state[13]) {w.u8((51 - at) ^ 1); at = 51; w.float(entity.cameraData.values.cameraY);};
-    if (hasStyle) if (entity.styleData.state[3]) {w.u8((52 - at) ^ 1); at = 52; w.float(viewerOpacity(camera, entity));};
+    if (hasStyle) if (entity.styleData.state[3]) {w.u8((52 - at) ^ 1); at = 52; w.float(entity.styleData.values.opacity);};
     if (hasBarrel) if (entity.barrelData.state[1]) {w.u8((53 - at) ^ 1); at = 53; w.float(entity.barrelData.values.reloadTime);};
     if (hasCamera) if (entity.cameraData.state[9]) { w.u8((54 - at) ^ 1); at = -1; if (entity.cameraData.values.statNames.state[0]) { w.u8((0 - at) ^ 1); w.stringNT(entity.cameraData.values.statNames.values[0]); at = 0; } if (entity.cameraData.values.statNames.state[1]) { w.u8((1 - at) ^ 1); w.stringNT(entity.cameraData.values.statNames.values[1]); at = 1; } if (entity.cameraData.values.statNames.state[2]) { w.u8((2 - at) ^ 1); w.stringNT(entity.cameraData.values.statNames.values[2]); at = 2; } if (entity.cameraData.values.statNames.state[3]) { w.u8((3 - at) ^ 1); w.stringNT(entity.cameraData.values.statNames.values[3]); at = 3; } if (entity.cameraData.values.statNames.state[4]) { w.u8((4 - at) ^ 1); w.stringNT(entity.cameraData.values.statNames.values[4]); at = 4; } if (entity.cameraData.values.statNames.state[5]) { w.u8((5 - at) ^ 1); w.stringNT(entity.cameraData.values.statNames.values[5]); at = 5; } if (entity.cameraData.values.statNames.state[6]) { w.u8((6 - at) ^ 1); w.stringNT(entity.cameraData.values.statNames.values[6]); at = 6; } if (entity.cameraData.values.statNames.state[7]) { w.u8((7 - at) ^ 1); w.stringNT(entity.cameraData.values.statNames.values[7]); at = 7; } w.u8(1); at = 54; };
     if (hasCamera) if (entity.cameraData.state[12]) {w.u8((55 - at) ^ 1); at = 55; w.float(entity.cameraData.values.cameraX);};

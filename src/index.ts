@@ -126,7 +126,6 @@ app.ws("/render-state", {
             const data = JSON.parse(Buffer.from(message).toString());
             const pairing = ws.getUserData().pairing as RenderPairing | undefined;
             if (pairing?.consumed && pairing.client && data?.type === "toggleArenaCloser") pairing.client.toggleArenaCloser();
-            else if (pairing?.consumed && pairing.client && data?.type === "fireworkOverlayReady") pairing.client.setFireworkOverlayReady(true);
         } catch { /* ignore malformed messages */ }
     },
     close: (ws: any) => {
@@ -138,7 +137,6 @@ app.ws("/render-state", {
         // A consumed pairing ends with its render socket; an unconsumed
         // one may still be claimed once before expiry.
         if (pairing.consumed) {
-            pairing.client?.setFireworkOverlayReady(false);
             cleanupRenderPairing(null, pairing);
         }
     }
@@ -269,6 +267,8 @@ app.get("/*", (res, req) => {
                 break;
             case "/config.js":
                 file = config.clientLocation + "/config.js";
+                contentType = "application/javascript";
+                break;
                 contentType = "application/javascript";
                 break;
         }

@@ -1338,20 +1338,9 @@ class ASMConsts {
         if (renderToken) {
             const rs = new WebSocket(`ws${location.protocol.slice(4)}//${location.host}/render-state?token=${encodeURIComponent(renderToken)}`);
             window.__renderStateSocket = rs;
-            let overlayReadySent = false;
-            rs.onmessage = e => {
-                // First message proves pairing consumed; only then tell the
-                // server the Firework overlay is live so it may hide the
-                // own WASM Firework barrels for this viewer.
-                if (!overlayReadySent) {
-                    overlayReadySent = true;
-                    try { rs.send(JSON.stringify({ type: "fireworkOverlayReady" })); } catch { /* closing */ }
-                }
-                try { window.__fireworkOverlay?.setState(JSON.parse(e.data)); } catch { /* ignore malformed */ }
-            };
+            rs.onmessage = e => {};
             rs.onclose = () => {
                 if (window.__renderStateSocket === rs) window.__renderStateSocket = null;
-                window.__fireworkOverlay?.clear();
                 console.log('[RenderState] closed');
             };
         } else {
