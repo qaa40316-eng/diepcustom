@@ -67,6 +67,8 @@ export default class Minion extends Drone implements BarrelBase {
     private variantAddon: Addon | null = null;
     /** Tank definition ID of the variant, if any. */
     public variantTankId: number | null = null;
+    /** Decade Smasher variant: rams its target instead of orbiting it. */
+    private isSmasherVariant = false;
 
     /** The camera entity (used as team) of the minion. */
     public cameraEntity: CameraEntity;
@@ -142,6 +144,19 @@ export default class Minion extends Drone implements BarrelBase {
                     color: Color.Shiny
                 }
             }));
+            if (variant.name === "Smasher") {
+                // Collision is its only weapon, so it must actually reach
+                // the player: charge faster than a lvl 45 tank's terminal
+                // velocity (baseAccel 11.2 < ~13.2 would never catch a
+                // fleeing player; x1.75 = 19.6, capped so a sandbox
+                // Decade's Bullet Speed points can't make it absurd),
+                // lead the target, and shrug off knockback instead of
+                // bouncing away after the first hit.
+                this.isSmasherVariant = true;
+                this.baseAccel = Math.min(this.baseAccel * 1.75, 22);
+                this.ai.doAimPrediction = true;
+                this.physicsData.values.absorbtionFactor *= 0.4;
+            }
             const addonId = variant.postAddon || variant.preAddon;
             const AddonConstructor = addonId ? AddonById[addonId] : null;
             if (AddonConstructor) this.variantAddon = new AddonConstructor(this);
@@ -165,6 +180,15 @@ export default class Minion extends Drone implements BarrelBase {
         const inputs = !usingAI ? this.tank.inputs : this.ai.inputs;
 
         if (usingAI && this.ai.state === AIState.idle) {
+            this.movementAngle = this.positionData.values.angle;
+        } else if (this.isSmasherVariant) {
+            // Ram: head straight at the target (position angle already
+            // aims at the AI's predicted target position, or at the
+            // controlling player's cursor; right-click repel flips it).
+            // The orbit/flee logic below keeps gun minions at firing
+            // range, which left the Smasher circling ~300-800 units out
+            // and backing away up close, never landing a hit.
+            this.inputs.flags |= InputFlags.leftclick;
             this.movementAngle = this.positionData.values.angle;
         } else {
             this.inputs.flags |= InputFlags.leftclick;
