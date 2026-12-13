@@ -58,7 +58,50 @@ window.setupInput = () => {
     const canvas = document.getElementById("canvas");
     const loading = document.getElementById('loading');
 
-    canvas.onmousemove = e => window.input.mouse(e.clientX * scale, e.clientY * scale);
+    // Arena Closer idle barrel rotation, client side: WASM predicts the
+    // local player's barrel from the local mouse position and overrides
+    // the server angle, so server-side idle rotation only showed in
+    // bullet direction, never in the on-screen barrel. While in AC form
+    // (known via render-state, see loader.js) and the real mouse has been
+    // still for ~1s, synthesize mouse positions rotating around screen
+    // center at the server idle rate (0.03 rad/tick @25tps = 0.75 rad/s).
+    // Synthetic positions call window.input.mouse directly (no DOM event),
+    // so real mousemove below always stops synthesis immediately.
+    let lastRealMouseMove = performance.now();
+    let syntheticActive = false;
+    let syntheticAngle = 0;
+    let syntheticLastFrame = 0;
+
+    canvas.onmousemove = e => {
+        lastRealMouseMove = performance.now();
+        syntheticActive = false;
+        window.input.mouse(e.clientX * scale, e.clientY * scale);
+    };
+
+    const acIdleRotate = now => {
+        requestAnimationFrame(acIdleRotate);
+        const inAcForm = !!window.__arenaCloserForm;
+        const stateFresh = now - (window.__renderStateAt || 0) < 500;
+        if (!inAcForm || !stateFresh || now - lastRealMouseMove < 1000) {
+            syntheticActive = false;
+            return;
+        }
+        if (!syntheticActive) {
+            syntheticActive = true;
+            // Start from the server's current barrel angle: no visual jump.
+            syntheticAngle = window.__arenaCloserAngle || 0;
+            syntheticLastFrame = now;
+        }
+        const dt = Math.min((now - syntheticLastFrame) / 1000, 0.1);
+        syntheticLastFrame = now;
+        syntheticAngle += 0.75 * dt;
+        const radius = Math.min(canvas.width, canvas.height) * 0.25;
+        window.input.mouse(
+            canvas.width / 2 + Math.cos(syntheticAngle) * radius,
+            canvas.height / 2 + Math.sin(syntheticAngle) * radius
+        );
+    };
+    requestAnimationFrame(acIdleRotate);
     
     canvas.onmousedown = e => {
         window.input.flushInputHooks();

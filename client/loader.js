@@ -1338,9 +1338,20 @@ class ASMConsts {
         if (renderToken) {
             const rs = new WebSocket(`ws${location.protocol.slice(4)}//${location.host}/render-state?token=${encodeURIComponent(renderToken)}`);
             window.__renderStateSocket = rs;
-            rs.onmessage = e => {};
+            rs.onmessage = e => {
+                // AC form state for client-side idle barrel rotation (input.js):
+                // WASM predicts own barrel from local mouse, so server angle
+                // alone never moves the on-screen barrel while idle.
+                try {
+                    const data = JSON.parse(e.data);
+                    window.__arenaCloserForm = !!data.arenaCloser;
+                    if (typeof data.angle === "number") window.__arenaCloserAngle = data.angle;
+                    window.__renderStateAt = performance.now();
+                } catch { /* ignore malformed render-state */ }
+            };
             rs.onclose = () => {
                 if (window.__renderStateSocket === rs) window.__renderStateSocket = null;
+                window.__arenaCloserForm = false;
                 console.log('[RenderState] closed');
             };
         } else {

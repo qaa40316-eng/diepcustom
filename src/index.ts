@@ -83,7 +83,8 @@ function startRenderStream(pairing: RenderPairing) {
                 fov: cam.cameraData.values.FOV,
                 size: body.physicsData?.values?.size ?? 50,
                 vx: body.velocity?.x ?? 0,
-                vy: body.velocity?.y ?? 0
+                vy: body.velocity?.y ?? 0,
+                arenaCloser: !!body.arenaCloserForm
             }));
         } catch { /* socket closing; close handler cleans up */ }
     }, 40); // 25/s
