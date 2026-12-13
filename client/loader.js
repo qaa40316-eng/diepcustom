@@ -47,7 +47,13 @@
 // exact width of the original, so the full "1.00m" fits in place.
 (function () {
     const formatMillions = score => {
-        const units = Math.ceil(score / 10000 - 0.5 - 1e-9);
+        // Exact boundary: display increments the moment the score
+        // passes x.x5000 (1005000 -> 1.00m, 1005001 -> 1.01m,
+        // 1285000 -> 1.28m, 1285001 -> 1.29m). Written this way the
+        // boundary values are exact integers after division, so no
+        // epsilon is needed -- the old "- 1e-9" could suppress the
+        // increment for a fractional score just past the boundary.
+        const units = Math.ceil((score - 5000) / 10000);
         return `${(units / 100).toFixed(2)}m`;
     };
     const approxMatches = (score, int, dec) => {
@@ -59,7 +65,14 @@
         // 1,000,000 (990k draws as "990.0k"), so a sub-1m raw score can
         // never be the source of "1.0m" text -- it is a stale snapshot
         // from before the kill that crossed 1m.
-        return score >= 1e6 && (score / 1e6).toFixed(1) === `${int}.${dec}`;
+        // Numeric bucket, not toFixed: JS toFixed and the WASM
+        // client's printf disagree on exact halves (1.25 -> "1.3"
+        // in JS, "1.2" with round-half-even), which rejected the
+        // true score at bucket boundaries. +-50k is exactly the
+        // 1-decimal rounding bucket; the old trunc acceptance
+        // widened it to +100k and polluted candidates.
+        const shown = parseFloat(`${int}.${dec}`) * 1e6;
+        return score >= 1e6 && Math.abs(score - shown) <= 50000;
     };
     // Exact source for above-tank scores: WASM draws the tank name, then
     // the standalone score right below it in the same frame. Remember the
@@ -1625,10 +1638,66 @@ class ASMConsts {
         // sole unpaired client from this IP. Last-known scores are
         // kept across reconnects (never cleared) so formatting keeps
         // using exact values meanwhile.
+        // Generation guard: a new game socket (mode switch/respawn)
+        // supersedes any previous render stream. Without this, two
+        // streams could both stay open and alternately overwrite
+        // __playerScores -- the older arena's frozen score then won
+        // sometimes, so crossing x.x5001 did not add 0.01m on the
+        // head/leaderboard text until the newer stream happened to
+        // write last.
+        const renderGen = (window.__renderGen = (window.__renderGen || 0) + 1);
+        if (window.__renderStateSocket) {
+            try { window.__renderStateSocket.close(); } catch { /* already closing */ }
+            window.__renderStateSocket = null;
+        }
+        let reconnectTimer = null;
+        const scheduleReconnect = () => {
+            if (reconnectTimer || renderGen !== window.__renderGen) return;
+            // Retry until paired or the game socket dies: the old
+            // one-shot fetch gave up silently on any failure, leaving
+            // formatting on last-known (frozen) exact scores forever.
+            reconnectTimer = setTimeout(() => {
+                reconnectTimer = null;
+                if (renderGen !== window.__renderGen) return;
+                if (ws.readyState !== WebSocket.OPEN) {
+                    if (ws.readyState === WebSocket.CONNECTING) scheduleReconnect();
+                    return;
+                }
+                fetch("/render-token", { cache: "no-store" })
+                    .then(r => r.ok ? r.json() : null)
+                    .then(data => {
+                        if (renderGen !== window.__renderGen) return;
+                        if (data?.token) openRenderState(data.token);
+                        else scheduleReconnect();
+                    })
+                    .catch(() => scheduleReconnect());
+            }, 1000);
+        };
         const openRenderState = token => {
             const rs = new WebSocket(`ws${location.protocol.slice(4)}//${location.host}/render-state?token=${encodeURIComponent(token)}`);
             window.__renderStateSocket = rs;
+            // Watchdog: the server heartbeats every 40ms, so >2s of
+            // silence means a half-open socket (proxy/network drop
+            // with no close event). Without this, no reconnect ever
+            // fired and the stale-score fallback froze the display
+            // at the pre-boundary value (last four digits past 5001
+            // but no +0.01m). Closing triggers the reconnect below.
+            window.__renderStateAt = performance.now();
+            const watchdog = setInterval(() => {
+                if (renderGen !== window.__renderGen
+                    || window.__renderStateSocket !== rs) {
+                    clearInterval(watchdog);
+                    return;
+                }
+                if (ws.readyState === WebSocket.OPEN
+                    && performance.now() - (window.__renderStateAt || 0) > 2000) {
+                    console.log('[RenderState] stale stream; forcing reconnect');
+                    try { rs.close(); } catch { /* onclose reconnects */ }
+                }
+            }, 500);
             rs.onmessage = e => {
+                if (renderGen !== window.__renderGen
+                    || window.__renderStateSocket !== rs) return;
                 try {
                     const data = JSON.parse(e.data);
                     window.__arenaCloserForm = !!data.arenaCloser;
@@ -1641,30 +1710,20 @@ class ASMConsts {
                 } catch { /* ignore malformed render-state */ }
             };
             rs.onclose = () => {
+                clearInterval(watchdog);
+                if (renderGen !== window.__renderGen) return;
                 if (window.__renderStateSocket === rs) window.__renderStateSocket = null;
                 window.__arenaCloserForm = false;
                 console.log('[RenderState] closed; reconnecting');
-                if (ws.readyState === WebSocket.OPEN || ws.readyState === WebSocket.CONNECTING) {
-                    setTimeout(() => {
-                        if (ws.readyState !== WebSocket.OPEN) return;
-                        fetch("/render-token", { cache: "no-store" })
-                            .then(r => r.ok ? r.json() : null)
-                            .then(data => { if (data?.token) openRenderState(data.token); })
-                            .catch(() => {});
-                    }, 1000);
-                }
+                if (ws.readyState === WebSocket.OPEN || ws.readyState === WebSocket.CONNECTING)
+                    scheduleReconnect();
             };
         };
         if (renderToken) {
             openRenderState(renderToken);
         } else {
             console.log('[RenderState] no token yet; will pair after game socket opens');
-            ws.addEventListener("open", () => {
-                fetch("/render-token", { cache: "no-store" })
-                    .then(r => r.ok ? r.json() : null)
-                    .then(data => { if (data?.token) openRenderState(data.token); })
-                    .catch(() => {});
-            }, { once: true });
+            ws.addEventListener("open", () => scheduleReconnect(), { once: true });
         }
         ws.binaryType = "arraybuffer";
         ws.events = [];
