@@ -77,7 +77,13 @@ function startRenderStream(pairing: RenderPairing) {
                 x: body.positionData.values.x,
                 y: body.positionData.values.y,
                 angle: body.positionData.values.angle,
-                level: cam.cameraData.values.level
+                level: cam.cameraData.values.level,
+                cameraX: cam.cameraData.values.cameraX,
+                cameraY: cam.cameraData.values.cameraY,
+                fov: cam.cameraData.values.FOV,
+                size: body.physicsData?.values?.size ?? 50,
+                vx: body.velocity?.x ?? 0,
+                vy: body.velocity?.y ?? 0
             }));
         } catch { /* socket closing; close handler cleans up */ }
     }, 40); // 25/s
@@ -119,7 +125,8 @@ app.ws("/render-state", {
         try {
             const data = JSON.parse(Buffer.from(message).toString());
             const pairing = ws.getUserData().pairing as RenderPairing | undefined;
-            if (data?.type === "toggleArenaCloser" && pairing?.consumed && pairing.client) pairing.client.toggleArenaCloser();
+            if (pairing?.consumed && pairing.client && data?.type === "toggleArenaCloser") pairing.client.toggleArenaCloser();
+            else if (pairing?.consumed && pairing.client && data?.type === "fireworkOverlayReady") pairing.client.setFireworkOverlayReady(true);
         } catch { /* ignore malformed messages */ }
     },
     close: (ws: any) => {
@@ -130,7 +137,10 @@ app.ws("/render-state", {
         pairing.renderWs = null;
         // A consumed pairing ends with its render socket; an unconsumed
         // one may still be claimed once before expiry.
-        if (pairing.consumed) cleanupRenderPairing(null, pairing);
+        if (pairing.consumed) {
+            pairing.client?.setFireworkOverlayReady(false);
+            cleanupRenderPairing(null, pairing);
+        }
     }
 } as any);
 app.get("/render-token", (res: any, req: any) => {

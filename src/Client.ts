@@ -109,6 +109,10 @@ export default class Client {
     private devCheatsUsed: boolean = false;
     /** Wether or not the player is in godmode. */
     public isInvulnerable: boolean = false;
+    /** True once this client's Firework SVG overlay is live (render-state paired).
+        Only then are the client's own WASM Firework barrels hidden (per-viewer,
+        in UpcreateCompiler); other players still see the normal barrels. */
+    public fireworkOverlayReady: boolean = false;
 
     /** Achievements unlocked this tick */
     private pendingAchievements: string[] = [];
@@ -139,6 +143,20 @@ export default class Client {
         if (!Entity.exists(player) || !TankBody.isTank(player) || player.deletionAnimation) return;
         const on = player.toggleArenaCloserForm();
         this.notify(on ? "Arena Closer form: ON" : "Arena Closer form: OFF", 0x000000, 3000, "arena_closer_toggle");
+    }
+
+    /** Marks the Firework overlay ready/gone and forces an opacity update
+        for the player's current barrels so hiding/restoring applies at once. */
+    public setFireworkOverlayReady(ready: boolean) {
+        if (this.fireworkOverlayReady === ready) return;
+        this.fireworkOverlayReady = ready;
+        const player = this.camera?.cameraData.values.player;
+        if (TankBody.isTank(player)) {
+            for (const barrel of player.barrels) {
+                barrel.styleData.state[3] |= 1;
+                barrel.entityState |= EntityStateFlags.needsUpdate;
+            }
+        }
     }
 
     /** Sends data to client. */
