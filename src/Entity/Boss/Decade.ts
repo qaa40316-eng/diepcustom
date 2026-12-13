@@ -18,6 +18,8 @@
 
 import GameServer from "../../Game";
 import Barrel from "../Tank/Barrel";
+import AutoTurret from "../Tank/AutoTurret";
+import { BarrelDefinition } from "../../Const/TankDefinitions";
 import TankDefinitions from "../../Const/TankDefinitions";
 import AbstractBoss from "./AbstractBoss";
 
@@ -31,9 +33,12 @@ import { AIState } from "../AI";
  * 5 minion spawner barrels at 72-degree intervals, each spawning
  * 2 minions (10 total) cycling through Twin / Machine Gun / Sniper /
  * Flank Guard / Destroyer / Smasher / Tri-Angle / Overseer variants,
- * plus a central auto turret. The converted tank definition (ID 81)
- * collapses the minion variants into a single minion type, so the boss
- * reuses those barrels directly. Boss has no statLevels in code
+ * plus a central Triple Shot auto turret. HP 10,000 / XP 100,000
+ * (2026 Happy Birthdiep spec); body, minions and bullets are shiny
+ * green. Each spawned minion randomly becomes a lvl 15-30 tank class
+ * (Twin / Machine Gun / Sniper / Flank Guard / Tri-Angle / Destroyer /
+ * Overseer / Smasher) with its own AI, 10 alive at most (5 spawners x2,
+ * refilled as they die). Boss has no statLevels in code
  * (0 pts) while the pack assumes 7, so bullet fields compensate like
  * FallenOverlord: damage x4, health x6.25, speed x2.05.
  */
@@ -44,18 +49,37 @@ export default class Decade extends AbstractBoss {
         this.nameData.values.name = "Decade";
         this.styleData.values.color = Color.Shiny;
         this.physicsData.values.sides = 10;
+        this.healthData.values.health = this.healthData.values.maxHealth = 10000;
+        this.scoreReward = 100000 * this.game.arena.shapeScoreRewardMultiplier;
 
         TankDefinitions[81]!.barrels.forEach((barrelDefinition) => {
-            const def = Object.assign({}, barrelDefinition, { delay: 0 });
+            // Autonomous minions: not steered by the boss AI's inputs.
+            const def = Object.assign({}, barrelDefinition, { delay: 0, canControlDrones: false });
             def.bullet = Object.assign({}, def.bullet, {
                 speed: def.bullet.speed * 2.05,
                 damage: def.bullet.damage * 4,
-                health: def.bullet.health * 6.25
+                health: def.bullet.health * 6.25,
+                color: Color.Shiny,
+                // Twin, Machine Gun, Sniper, Flank Guard, Tri-Angle, Destroyer, Overseer, Smasher
+                minionVariants: [1, 7, 6, 8, 9, 10, 11, 36]
             });
             this.barrels.push(new Barrel(this, def));
         });
 
         this.scale(Math.pow(1.01, 75 - 1) * (67 / 50)); // Level 75 size, pack body size 67
+
+        // Central Triple Shot turret (angles -45/0/+45 like Triple Shot).
+        // Barrel defs are pre-divided by scaleFactor: AutoTurret/Barrel
+        // multiply sizes by the owner's scaleFactor again.
+        const sf = this.scaleFactor;
+        const turretBarrel = (angle: number): BarrelDefinition => ({
+            angle, offset: 0, size: 55 / sf, width: (42 * 0.7) / sf, delay: 0,
+            reload: 1, recoil: 0.3, isTrapezoid: false, trapezoidDirection: 0, addon: null,
+            bullet: { type: "bullet", health: 1, damage: 0.65, speed: 1.2, scatterRate: 1, lifeLength: 1, sizeRatio: 1, absorbtionFactor: 1, color: Color.Shiny }
+        });
+        const turret = new AutoTurret(this, turretBarrel(0), 12);
+        new Barrel(turret, turretBarrel(-Math.PI / 4));
+        new Barrel(turret, turretBarrel(Math.PI / 4));
     }
 
     public tick(tick: number) {

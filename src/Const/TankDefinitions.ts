@@ -66,6 +66,8 @@ export interface BulletDefinition {
     speedGroups?: number[];
     /** Per-group size multipliers for count shots, split evenly. */
     sizeGroups?: number[];
+    /** For minion bullets: tank definition IDs randomly chosen per spawned minion (Decade boss). */
+    minionVariants?: number[];
 }
 
 /**

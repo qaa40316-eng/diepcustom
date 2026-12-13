@@ -20,7 +20,9 @@ import Barrel from "../Barrel";
 import Drone from "./Drone";
 
 import { InputFlags, PhysicsFlags } from "../../../Const/Enums";
-import { BarrelDefinition, TankDefinition } from "../../../Const/TankDefinitions";
+import TankDefinitions, { BarrelDefinition, TankDefinition } from "../../../Const/TankDefinitions";
+import { Addon, AddonById } from "../Addons";
+import { Color } from "../../../Const/Enums";
 import { AIState, Inputs } from "../../AI";
 import { BarrelBase } from "../TankBody";
 import { CameraEntity } from "../../../Native/Camera";
@@ -60,6 +62,11 @@ export default class Minion extends Drone implements BarrelBase {
 
     /** The minion's barrel */
     private minionBarrel: Barrel;
+    /** Variant tank barrels (Decade minions), empty for factory minions. */
+    private variantBarrels: Barrel[] = [];
+    private variantAddon: Addon | null = null;
+    /** Tank definition ID of the variant, if any. */
+    public variantTankId: number | null = null;
 
     /** The camera entity (used as team) of the minion. */
     public cameraEntity: CameraEntity;
@@ -68,7 +75,7 @@ export default class Minion extends Drone implements BarrelBase {
     /** The inputs for when to shoot or not. */
     public inputs = new Inputs();
 
-    public constructor(barrel: Barrel, tank: BarrelBase, tankDefinition: TankDefinition | null, shootAngle: number) {
+    public constructor(barrel: Barrel, tank: BarrelBase, tankDefinition: TankDefinition | null, shootAngle: number, variantTankId?: number) {
         super(barrel, tank, tankDefinition, shootAngle);
 
         const bulletDefinition = barrel.definition.bullet;
@@ -88,7 +95,32 @@ export default class Minion extends Drone implements BarrelBase {
 
         this.cameraEntity = tank.cameraEntity;
 
-        this.minionBarrel = new Barrel(this, MinionBarrelDefinition);
+        const variant = variantTankId !== undefined ? TankDefinitions[variantTankId] : null;
+        if (variant) {
+            // Decade minion: a real lvl 1-30 tank class, green, autonomous AI.
+            this.variantTankId = variantTankId!;
+            this.styleData.values.color = Color.Shiny;
+            this.ai.viewRange = 1400;
+            this.reloadTime = 11;
+            if (variant.name === "Smasher") this.damagePerTick *= 1.5;
+            this.variantBarrels = variant.barrels.map((def) => new Barrel(this, {
+                ...def,
+                bullet: {
+                    ...def.bullet,
+                    // 0 stat points here vs a lvl 15-30 tank's points: mild compensation.
+                    damage: def.bullet.damage * 1.5,
+                    health: def.bullet.health * 1.5,
+                    color: Color.Shiny
+                }
+            }));
+            const addonId = variant.postAddon || variant.preAddon;
+            const AddonConstructor = addonId ? AddonById[addonId] : null;
+            if (AddonConstructor) this.variantAddon = new AddonConstructor(this);
+            // Decorative placeholder so tickMixin/typing stay uniform; never fires.
+            this.minionBarrel = new Barrel(this, { ...MinionBarrelDefinition, bullet: { ...MinionBarrelDefinition.bullet, count: 0 } });
+        } else {
+            this.minionBarrel = new Barrel(this, MinionBarrelDefinition);
+        }
         this.ai.movementSpeed = this.ai.aimSpeed = this.baseAccel;
 
         this.arenaMobID = "factoryDrone";
@@ -96,7 +128,7 @@ export default class Minion extends Drone implements BarrelBase {
 
     /** This allows for factory to hook in before the entity moves. */
     protected tickMixin(tick: number) {
-        this.reloadTime = this.tank.reloadTime;
+        this.reloadTime = this.variantTankId !== null ? 11 : this.tank.reloadTime;
 
         const usingAI = !this.canControlDrones || !this.tank.inputs.attemptingShot() && !this.tank.inputs.attemptingRepel();
         const inputs = !usingAI ? this.tank.inputs : this.ai.inputs;

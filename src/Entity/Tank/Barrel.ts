@@ -196,7 +196,9 @@ export default class Barrel extends ObjectEntity {
                     projectile = new Swarm(this, this.tank, tankDefinition, angle);
                     break;
                 case "minion":
-                    projectile = new Minion(this, this.tank, tankDefinition, angle);
+                    const variants = this.definition.bullet.minionVariants;
+                    projectile = new Minion(this, this.tank, tankDefinition, angle,
+                        variants && variants.length ? variants[Math.floor(Math.random() * variants.length)] : undefined);
                     break;
                 case "flame":
                     projectile = new Flame(this, this.tank, tankDefinition, angle);
