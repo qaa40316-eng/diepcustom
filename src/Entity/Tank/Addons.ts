@@ -410,14 +410,25 @@ class SpieskAddon extends Addon {
     }
 }
 
-/** Blender addon: 3 grey squares (SVG side 84.8, circumradius 60 vs body r50) behind body. */
+/** Blender addon: 3 grey squares behind body, border on the outer contour only. */
 class BlenderAddon extends Addon {
     public constructor(owner: BarrelBase) {
         super(owner);
-        // GuardObject multiplies scale by SQRT1_2; 1.414*0.707=1.2=60/50. Angles from Blender.svg/pack, spin 0.25 rad/s = 0.01/tick.
-        this.createGuard(4, 1.414, 2.5, 0.25);
-        this.createGuard(4, 1.414, 3.5471975803375244, 0.25);
-        this.createGuard(4, 1.414, 4.59439516067505, 0.25);
+        // GuardObject multiplies scale by SQRT1_2, so 1.414 gives squares whose
+        // diameter matches the body. Angles from Blender.svg/pack; spin
+        // 0.25 rad/tick (faster than Spike's 0.17).
+        // Two identical layers avoid border lines crossing through the
+        // overlap: the bottom layer strokes with double borderWidth, then a
+        // borderless copy of the same 3 squares on top covers every part of
+        // that stroke inside the union (the crossing lines and the inner
+        // half of the outer stroke), leaving only the outer contour line,
+        // at the usual 7.5 thickness. Both layers share angles/spin, so
+        // they stay aligned while rotating.
+        const angles = [2.5, 3.5471975803375244, 4.59439516067505];
+        for (const angle of angles)
+            this.createGuard(4, 1.414, angle, 0.25).styleData.borderWidth = 15;
+        for (const angle of angles)
+            this.createGuard(4, 1.414, angle, 0.25).styleData.borderWidth = 0;
     }
 }
 
