@@ -414,10 +414,10 @@ class SpieskAddon extends Addon {
 class BlenderAddon extends Addon {
     public constructor(owner: BarrelBase) {
         super(owner);
-        // GuardObject multiplies scale by SQRT1_2; 1.697*0.707=1.2=60/50. Angles from Blender.svg/pack, spin 0.25 rad/s = 0.01/tick.
-        this.createGuard(4, 1.697, 2.5, 0.01);
-        this.createGuard(4, 1.697, 3.5471975803375244, 0.01);
-        this.createGuard(4, 1.697, 4.59439516067505, 0.01);
+        // GuardObject multiplies scale by SQRT1_2; 1.414*0.707=1.2=60/50. Angles from Blender.svg/pack, spin 0.25 rad/s = 0.01/tick.
+        this.createGuard(4, 1.414, 2.5, 0.01);
+        this.createGuard(4, 1.414, 3.5471975803375244, 0.01);
+        this.createGuard(4, 1.414, 4.59439516067505, 0.01);
     }
 }
 
