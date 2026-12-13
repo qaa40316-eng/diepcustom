@@ -22,8 +22,13 @@
 // The WASM text alone ("1.0m") cannot distinguish those, so the raw
 // scoreboard scores arrive via render-state (window.__scoreboardScores,
 // plus own score in window.__ownScore) and are matched by the player
-// name in the drawn text. Fallback when no raw score matches: append
-// the extra "0" as before.
+// name in the drawn text. Standalone score text (above a tank, e.g.
+// just "1.1m" with no name) cannot match by name: use own score when
+// it fits, otherwise the scoreboard entry nearest the displayed
+// value -- never the pad fallback when a candidate exists, since
+// padding "1.1m" -> "1.10m" is wrong for e.g. a real 1.06m (WASM
+// rounds 1.06m to "1.1m"). Fallback when no raw score matches:
+// append the extra "0" as before.
 // The extra digit makes the string wider than the slot the WASM client
 // measured/positioned for "1.0m", which clipped the trailing "m".
 // Shrink the font just enough that the rewritten text occupies the
@@ -34,10 +39,11 @@
         return `${(units / 100).toFixed(2)}m`;
     };
     const approxMatches = (score, int, dec) => {
-        const shown = `${int}.${dec}`;
-        const m = score / 1e6;
-        return (Math.trunc(m * 10) / 10).toFixed(1) === shown
-            || m.toFixed(1) === shown;
+        // WASM rounds to 1 decimal (1.06m draws as "1.1m"), it does not
+        // truncate. Accepting trunc matches too widened "1.1m" to
+        // 1.05m-1.19m, so unrelated entries (e.g. 1.19m, drawn "1.2m")
+        // polluted the candidate list and forced the pad fallback.
+        return (score / 1e6).toFixed(1) === `${int}.${dec}`;
     };
     const formatScore = text => {
         if (typeof text !== "string" || !/\d\.\dm\b/.test(text)) return text;
@@ -54,6 +60,16 @@
             }
             if (typeof window.__ownScore === "number" && approxMatches(window.__ownScore, int, dec)
                 && !text.includes(" - ")) return formatMillions(window.__ownScore);
+            if (/^\s*\d+\.\dm\s*$/.test(text) && entries.length > 0) {
+                // Standalone above-tank score: no name to match and own
+                // score did not fit, so take the entry nearest the
+                // displayed value instead of padding ("1.1m" -> "1.10m"
+                // hid a real 1.06m).
+                const shown = parseFloat(`${int}.${dec}`) * 1e6;
+                const nearest = entries.reduce((best, e) =>
+                    Math.abs(e.score - shown) < Math.abs(best.score - shown) ? e : best);
+                return formatMillions(nearest.score);
+            }
             if (entries.length === 1) return formatMillions(entries[0].score);
             return `${int}.${dec}0m`;
         });
