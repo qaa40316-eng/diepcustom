@@ -56,7 +56,7 @@ export default class ShapeManager {
         const leftX = this.arena.arenaData.values.leftX;
         if (Math.max(x, y) < rightX / 10 && Math.min(x, y) > leftX / 10) {
             // Pentagon Nest (rarely a hexagon instead)
-            shape = Math.random() < 0.02 ? new Hexagon(this.game) : new Pentagon(this.game, Math.random() <= 0.05);
+            shape = Math.random() < 1/17 ? new Hexagon(this.game) : new Pentagon(this.game, Math.random() <= 0.05);
 
             shape.positionData.values.x = x;
             shape.positionData.values.y = y;
