@@ -146,7 +146,7 @@ window.setupInput = () => {
 
     canvas.oncontextmenu = e => window.input.prevent_right_click() ? e.preventDefault() : null;
 
-    // Exit game menu (all modes): top-center exit button + confirm dialog
+    // Exit game menu (all modes): top-left exit button + confirm dialog
     // (markup/CSS in index.html). Visible only while the player has a tank
     // (hasTank), so it never shows on the main menu / death screen.
     const exitMenu = document.getElementById("exitMenu");
