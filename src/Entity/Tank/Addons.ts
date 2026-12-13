@@ -267,7 +267,11 @@ class AutoSmasherAddon extends Addon {
         super(owner);
 
         this.createGuard(6, 1.15, 0, .1);
-        new AutoTurret(owner);
+        const turret = new AutoTurret(owner);
+        // Like Auto 3/5: holding left click aims/fires the turret toward the
+        // mouse, holding right click aims/fires it away from the mouse.
+        // Releasing the mouse returns it to automatic targeting.
+        turret.influencedByOwnerInputs = true;
     }
 }
 
