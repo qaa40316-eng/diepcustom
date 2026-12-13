@@ -93,9 +93,17 @@
     const recentNameDraws = [];
     // Render-state scores are only "live" while the stream is fresh;
     // a stalled socket must not freeze an old exact value on screen.
-    const livePlayers = () => (performance.now() - (window.__renderStateAt || 0) < 1000
+    // Freshness accepts either source: the paired render-state socket
+    // OR the HTTP /api/scores poll below. The poll is the robust path:
+    // render-state pairing fails in production when the 30s token
+    // expires in the menu and reconnect binding is ambiguous (two
+    // windows, one IP), which left formatting on the pad fallback
+    // ("1.3m" -> "1.30m", updating only every 100k).
+    const scoresFresh = () => performance.now()
+        - Math.max(window.__renderStateAt || 0, window.__scoresAt || 0) < 1500;
+    const livePlayers = () => (scoresFresh()
         && Array.isArray(window.__playerScores)) ? window.__playerScores : [];
-    const liveScoreboard = () => (performance.now() - (window.__renderStateAt || 0) < 1000
+    const liveScoreboard = () => (scoresFresh()
         && Array.isArray(window.__scoreboardScores)) ? window.__scoreboardScores : [];
     const knownNames = () => {
         const names = new Set();
@@ -209,7 +217,7 @@
                     }
                     if (best.name === window.__ownName
                         && typeof window.__ownScore === "number" && window.__ownScore >= 1e6
-                        && performance.now() - (window.__renderStateAt || 0) < 1000)
+                        && scoresFresh())
                         return formatMillions(window.__ownScore);
                 }
             }
@@ -294,6 +302,64 @@
             }
         };
     }
+})();
+
+// Exact-score HTTP poll (robust fallback / primary source): fetch raw
+// player + scoreboard scores for the current gamemode every 200ms.
+// No token, no pairing, no same-IP ambiguity -- the failure modes that
+// starved the formatter in production and froze >=1m text at x.x0m
+// (100k steps). window.__scoreMode is set in createWebSocket; before
+// that (menu) the server merges all arenas, which is harmless.
+// Diagnostics: window.__scoreDiag always; add ?debugScores=1 to the
+// URL for a small on-screen readout (poll ok/fail, mode, player
+// count, top exact score, render-state age) for screenshots.
+window.__scoreDiag = { polls: 0, ok: 0, fail: 0, mode: "", players: 0, top: null, lastError: "" };
+(function pollScores() {
+    const debug = /[?&]debugScores=1\b/.test(location.search);
+    let overlay = null;
+    if (debug) {
+        overlay = document.createElement("div");
+        overlay.style.cssText = "position:fixed;left:8px;bottom:8px;z-index:9999;"
+            + "background:rgba(0,0,0,.65);color:#fff;font:12px monospace;"
+            + "padding:6px 8px;border-radius:6px;pointer-events:none;white-space:pre";
+        document.body.appendChild(overlay);
+    }
+    const tick = async () => {
+        const mode = window.__scoreMode || "";
+        try {
+            const res = await fetch(`/api/scores?mode=${encodeURIComponent(mode)}`,
+                { cache: "no-store" });
+            if (!res.ok) throw new Error(`HTTP ${res.status}`);
+            const data = await res.json();
+            if (Array.isArray(data.players)) window.__playerScores = data.players;
+            if (Array.isArray(data.scoreboard)) window.__scoreboardScores = data.scoreboard;
+            window.__scoresAt = performance.now();
+            // Own exact score from the poll when identity is known and
+            // unambiguous (render-state normally supplies both).
+            if (window.__ownName && Array.isArray(data.players)) {
+                const mine = data.players.filter(p => p.name === window.__ownName);
+                if (mine.length === 1) window.__ownScore = mine[0].score;
+            }
+            const d = window.__scoreDiag;
+            d.polls++; d.ok++; d.mode = data.mode || mode;
+            d.players = data.players?.length || 0;
+            d.top = data.players?.[0] ? `${data.players[0].name} ${Math.floor(data.players[0].score)}` : null;
+            d.lastError = "";
+        } catch (e) {
+            const d = window.__scoreDiag;
+            d.polls++; d.fail++; d.lastError = String(e?.message || e);
+        }
+        if (overlay) {
+            const d = window.__scoreDiag;
+            const renderAge = window.__renderStateAt
+                ? `${Math.round(performance.now() - window.__renderStateAt)}ms` : "never";
+            overlay.textContent = `scores poll ok ${d.ok}/${d.polls} mode=${d.mode || "-"}`
+                + ` players=${d.players}\ntop=${d.top || "-"} renderAge=${renderAge}`
+                + (d.lastError ? `\nerr=${d.lastError}` : "");
+        }
+        setTimeout(tick, 200);
+    };
+    tick();
 })();
 
 // Blender upgrade icon: "blender" preAddon has no WASM builtin addon id and
@@ -1628,6 +1694,9 @@ class ASMConsts {
         const renderToken = window.__renderToken || "";
         window.__renderToken = null;
         window.__fetchRenderToken(); // fresh token for the next connection
+        // Gamemode for the /api/scores poll (exact scores without
+        // render-state pairing; see pollScores near the top).
+        window.__scoreMode = url.slice(5, url.length - 4);
         const ws = new WebSocket(`ws${location.protocol.slice(4)}//${location.host}/${url.slice(5, url.length - 4)}${renderToken ? `?renderToken=${encodeURIComponent(renderToken)}` : ""}`);
         // Render-state socket with auto-reconnect: if it drops (or the
         // token was not ready when the game socket opened), exact raw

@@ -309,6 +309,37 @@ app.get("/*", (res, req) => {
             case "/achievements":
                 res.writeStatus("200 OK").end(JSON.stringify(Achievements));
                 return;
+            case "/scores": {
+                // Exact raw scores over plain HTTP, no render-state
+                // pairing. The paired render socket proved unreliable
+                // in production (30s token expiry while sitting in the
+                // menu; reconnect binding ambiguous when two windows
+                // share one IP), and without raw scores the client
+                // pads the WASM 0.1m text ("1.3m" -> "1.30m"), so the
+                // display only updated every 100k instead of every
+                // 5001 (0.01m). Scores are already public above tanks
+                // and on the leaderboard. ?mode=<gamemode> for one
+                // arena; no/unknown mode merges every arena.
+                const mode = new URLSearchParams(req.getQuery()).get("mode") || "";
+                const games = GameServer.games.filter(g => g.gamemode === mode);
+                const selected = games.length > 0 ? games : GameServer.games;
+                const players: { name: string, score: number, mode: string }[] = [];
+                const scoreboard: { name: string, score: number, mode: string }[] = [];
+                for (const game of selected) {
+                    const arenaEntity: any = game.arena;
+                    try {
+                        for (const p of arenaEntity.getAlivePlayers())
+                            players.push({ name: p.nameData?.values?.name ?? "", score: p.scoreData?.values?.score ?? 0, mode: game.gamemode });
+                    } catch { /* arena mid-teardown */ }
+                    const arena: any = arenaEntity?.arenaData?.values;
+                    if (arena) for (let i = 0; i < (arena.scoreboardAmount || 0); i++)
+                        scoreboard.push({ name: arena.scoreboardNames.values[i], score: arena.scoreboardScores.values[i], mode: game.gamemode });
+                }
+                players.sort((a, b) => b.score - a.score);
+                res.writeHeader("Content-Type", "application/json");
+                res.writeStatus("200 OK").end(JSON.stringify({ mode: games.length > 0 ? mode : "", players: players.slice(0, 50), scoreboard }));
+                return;
+            }
         }
     }
 
