@@ -27,7 +27,6 @@ import TankDefinitions from "./Const/TankDefinitions";
 import Achievements from "./Const/Achievements";
 import { commandDefinitions } from "./Const/Commands";
 import { ColorsHexCode } from "./Const/Enums";
-import AbstractBoss from "./Entity/Boss/AbstractBoss";
 
 import FFAArena from "./Gamemodes/FFA";
 import Teams2Arena from "./Gamemodes/Team2";
@@ -71,15 +70,6 @@ function startRenderStream(pairing: RenderPairing) {
         const player: any = cam?.cameraData?.values?.player;
         const body: any = player?.rootParent ?? player;
         if (!body?.positionData?.values) return;
-        // Boss positions for the purple offscreen boss indicator (client
-        // UI only, like the WASM leader arrow but for bosses). Scan covers
-        // command-spawned bosses too, not just BossManager's current boss.
-        const bosses: { x: number, y: number, name: string }[] = [];
-        const inner = (pairing.client as any)?.game?.entities?.inner as any[] | undefined;
-        if (inner) for (const e of inner) {
-            if (e && AbstractBoss.isBoss(e) && !e.deletionAnimation)
-                bosses.push({ x: e.positionData.values.x, y: e.positionData.values.y, name: e.nameData?.values?.name || "Boss" });
-        }
         try {
             pairing.renderWs.send(JSON.stringify({
                 tick: ++pairing.seq,
@@ -94,8 +84,7 @@ function startRenderStream(pairing: RenderPairing) {
                 size: body.physicsData?.values?.size ?? 50,
                 vx: body.velocity?.x ?? 0,
                 vy: body.velocity?.y ?? 0,
-                arenaCloser: !!body.arenaCloserForm,
-                bosses
+                arenaCloser: !!body.arenaCloserForm
             }));
         } catch { /* socket closing; close handler cleans up */ }
     }, 40); // 25/s
