@@ -31,8 +31,8 @@ import { CameraEntity } from "../../../Native/Camera";
 const GliderBarrelDefinition: BarrelDefinition = {
     angle: Math.PI - 0.305,
     offset: 0,
-    size: 92,
-    width: 22,
+    size: 60,
+    width: 14,
     delay: 0,
     reload: 0.73,
     recoil: 0,
