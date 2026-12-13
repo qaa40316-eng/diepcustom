@@ -16,7 +16,11 @@
     along with this program. If not, see <https://www.gnu.org/licenses/>
 */
 
-// Format leaderboard scores with two decimals (1.0m -> 1.00m)
+// Format leaderboard scores with two decimals (1.0m -> 1.00m).
+// The extra "0" makes the string wider than the slot the WASM client
+// measured/positioned for "1.0m", which clipped the trailing "m".
+// Shrink the font just enough that the rewritten text occupies the
+// exact width of the original, so the full "1.00m" fits in place.
 (function () {
     const formatScore = text => typeof text === "string"
         ? text.replace(/(\d+)\.(\d)m\b/g, (match, int, dec) => `${int}.${dec}0m`)
@@ -24,7 +28,23 @@
     for (const method of ["fillText", "strokeText"]) {
         const original = CanvasRenderingContext2D.prototype[method];
         CanvasRenderingContext2D.prototype[method] = function (text, ...args) {
-            return original.call(this, formatScore(text), ...args);
+            const formatted = formatScore(text);
+            if (formatted === text) return original.call(this, text, ...args);
+            const font = this.font;
+            const sizeMatch = /(\d+(?:\.\d+)?)px/.exec(font || "");
+            if (sizeMatch) {
+                const originalWidth = this.measureText(text).width;
+                const formattedWidth = this.measureText(formatted).width;
+                if (originalWidth > 0 && formattedWidth > originalWidth) {
+                    const size = parseFloat(sizeMatch[1]) * originalWidth / formattedWidth;
+                    this.font = font.replace(sizeMatch[0], `${size.toFixed(2)}px`);
+                }
+            }
+            try {
+                return original.call(this, formatted, ...args);
+            } finally {
+                this.font = font;
+            }
         };
     }
 })();
