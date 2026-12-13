@@ -80,10 +80,12 @@ function startRenderStream(pairing: RenderPairing) {
                 score: arena.scoreboardScores.values[i]
             }))
             : [];
-        // Live player scores for the above-tank text: the arena scoreboard
-        // snapshot above only refreshes once per second
-        // (scoreboardUpdateInterval), while the score above a tank updates
-        // immediately. Matching "1.0m" against the stale snapshot after a
+        // Live player scores for the above-tank and leaderboard text:
+        // the arena scoreboard snapshot above now refreshes every tick
+        // (scoreboardUpdateInterval = 1), but it reaches the client on
+        // the game socket while this stream is a separate socket, so
+        // arrival order vs the WASM-drawn text is not guaranteed.
+        // Matching "1.0m" against a stale snapshot after a
         // boss kill (0.99m -> 1.02m) formatted the old 0.99m above the tank
         // because 990k also rounds to "1.0". Send every alive player's
         // current scoreData each render tick (40ms) so the client can

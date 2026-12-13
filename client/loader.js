@@ -29,11 +29,13 @@
 // the pad fallback when a candidate exists, since padding "1.1m" ->
 // "1.10m" is wrong for e.g. a real 1.06m (WASM rounds 1.06m to
 // "1.1m"). The scoreboard snapshot must NOT be used for above-tank
-// text: it only refreshes once per second, so right after a boss
-// kill (0.99m -> 1.02m) the stale 990k entry still rounds to "1.0"
-// and the tank showed 0.99m while the leaderboard already said
-// 1.02m. Leaderboard text itself is drawn from that same snapshot,
-// so name matching against it stays correct there. Fallback when no
+// text: it used to refresh only once per second, so right after a
+// boss kill (0.99m -> 1.02m) the stale 990k entry still rounds to
+// "1.0" and the tank showed 0.99m while the leaderboard already said
+// 1.02m. The server now updates the scoreboard every tick and
+// leaderboard text prefers the live player list (see formatScore),
+// so leaderboard XP syncs immediately past 1.00m; the snapshot is
+// only the fallback for name matching there. Fallback when no
 // raw score matches: append the extra "0" as before.
 // The extra digit makes the string wider than the slot the WASM client
 // measured/positioned for "1.0m", which clipped the trailing "m".
@@ -75,6 +77,24 @@
             const entries = Array.isArray(window.__scoreboardScores)
                 ? window.__scoreboardScores.filter(e => e && typeof e.score === "number" && approxMatches(e.score, int, dec))
                 : [];
+            // Leaderboard text ("Name - 1.0m"): prefer the live player
+            // score over the scoreboard snapshot. The snapshot now
+            // refreshes every server tick, but it and the WASM text
+            // travel on different sockets (game vs render-state), so
+            // their arrival order is not guaranteed; the live list is
+            // the same realtime source the above-tank text uses, which
+            // keeps leaderboard and above-tank XP in sync past 1.00m.
+            // approxMatches still guards the bucket, so a live score
+            // that has already crossed into the next 0.1m falls through
+            // to the snapshot value the WASM bar was drawn from.
+            if (!/^\s*\d+\.\dm\s*$/.test(text)) {
+                const liveByName = (Array.isArray(window.__playerScores) ? window.__playerScores : [])
+                    .filter(e => e && e.name && text.includes(e.name)
+                        && typeof e.score === "number" && approxMatches(e.score, int, dec));
+                // Live list arrives sorted by score desc; same name +
+                // same bucket is indistinguishable, take the highest.
+                if (liveByName.length > 0) return formatMillions(liveByName[0].score);
+            }
             const byName = entries.filter(e => e.name && text.includes(e.name));
             if (byName.length === 1) return formatMillions(byName[0].score);
             if (byName.length > 1) {
@@ -106,7 +126,7 @@
                 // score did not fit, so take the live player score
                 // nearest the displayed value instead of padding
                 // ("1.1m" -> "1.10m" hid a real 1.06m). Live scores
-                // only -- the 1s-old scoreboard snapshot produced
+                // only -- the then-1s-old scoreboard snapshot produced
                 // 0.99m above a tank whose leaderboard already read
                 // 1.02m. Fall back to snapshot entries only when no
                 // live list has arrived yet.

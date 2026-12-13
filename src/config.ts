@@ -88,8 +88,19 @@ export const hashGridCellSize: number = 7;
 /** Amount of TICKs before the next boss spawn attempt */
 export const bossSpawningInterval = 16 * tps;
 
-/** Amount of TICKs before the scoreboard update */
-export const scoreboardUpdateInterval = 1 * tps;
+/**
+ * Amount of TICKs before the scoreboard update.
+ * 1 = every tick (40ms): the leaderboard must sync immediately with
+ * the score above the tank. At the old 1 * tps (once per second) the
+ * arena scoreboard snapshot lagged up to a second behind live XP --
+ * barely noticeable at WASM's 1-decimal display, but obvious once the
+ * client rewrites "1.0m" to two decimals (above tank 1.04m while the
+ * leaderboard still read 1.01m). ScoreboardTable setters only mark a
+ * field dirty when its value actually changes, so per-tick updates
+ * only send packets for entries whose name/score/tank/color changed;
+ * the per-tick cost is sorting the (few) alive players.
+ */
+export const scoreboardUpdateInterval = 1;
 
 /** Hashed (sha256) dev password */
 export const devPasswordHash: string | undefined = process.env.DEV_PASSWORD_HASH;
