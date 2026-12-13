@@ -7205,8 +7205,8 @@
    {
     "angle": 0,
     "offset": 0,
-    "size": 140,
-    "width": 42.299999,
+    "size": 95,
+    "width": 30,
     "delay": 0,
     "reload": 4,
     "recoil": 0,
@@ -7228,8 +7228,8 @@
    {
     "angle": 0,
     "offset": 0,
-    "size": 120,
-    "width": 53.55,
+    "size": 85,
+    "width": 37.5,
     "delay": 0,
     "reload": 4,
     "recoil": 3.5,
@@ -7251,8 +7251,8 @@
    {
     "angle": 0,
     "offset": 0,
-    "size": 90,
-    "width": 67.499995,
+    "size": 65,
+    "width": 57.5,
     "delay": 0,
     "reload": 4,
     "recoil": 0,
