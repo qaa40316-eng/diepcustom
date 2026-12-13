@@ -9688,7 +9688,7 @@
   "borderWidth": 15,
   "barrels": [
    {
-    "angle": 0.0,
+    "angle": 0.314159,
     "offset": 0.0,
     "size": 80,
     "width": 36,
@@ -9725,7 +9725,7 @@
     "forceFire": true
    },
    {
-    "angle": 1.256637,
+    "angle": 1.570796,
     "offset": 0.0,
     "size": 80,
     "width": 36,
@@ -9762,7 +9762,7 @@
     "forceFire": true
    },
    {
-    "angle": 2.513274,
+    "angle": 2.827433,
     "offset": 0.0,
     "size": 80,
     "width": 36,
@@ -9799,7 +9799,7 @@
     "forceFire": true
    },
    {
-    "angle": 3.769911,
+    "angle": 4.084070,
     "offset": 0.0,
     "size": 80,
     "width": 36,
@@ -9836,7 +9836,7 @@
     "forceFire": true
    },
    {
-    "angle": 5.026548,
+    "angle": 5.340707,
     "offset": 0.0,
     "size": 80,
     "width": 36,

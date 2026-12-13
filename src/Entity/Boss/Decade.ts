@@ -29,7 +29,8 @@ import { AIState } from "../AI";
  * Class which represents the boss "Decade" (10th Anniversary pack).
  *
  * Pack definition: 10-sided body (size 67, color 7 = shiny green),
- * 5 minion spawner barrels at 72-degree intervals, each spawning
+ * 5 minion spawner barrels at 72-degree intervals offset by 18 degrees
+ * (pi/10) so they sit on the decagon's edges, not its corners, each spawning
  * 2 minions (10 total) cycling through Twin / Machine Gun / Sniper /
  * Flank Guard / Destroyer / Smasher / Tri-Angle / Overseer variants,
  * plus a central Triple Shot auto turret. HP 10,000 / XP 100,000
