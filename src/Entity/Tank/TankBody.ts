@@ -331,7 +331,7 @@ export default class TankBody extends LivingEntity implements BarrelBase {
                 camera.cameraData.score = this.arenaCloserScore;
                 this.scoreData.score = this.arenaCloserScore;
                 this.scoreReward = 0;
-                this.nameData.values.name = "Arena Closer";
+                this.nameData.name = "Arena Closer";
                 // 1:1 with a real Arena Closer: BASE_SIZE 175 (see Misc/ArenaCloser)
                 if (this.physicsData.values.size > 0) this.scale(175 / this.physicsData.values.size);
                 this.styleData.color = Color.Neutral;
@@ -354,7 +354,7 @@ export default class TankBody extends LivingEntity implements BarrelBase {
                 camera.cameraData.score = this.preArenaCloserScore;
                 this.scoreData.score = this.preArenaCloserScore;
                 this.scoreReward = this.preArenaCloserScoreReward;
-                this.nameData.values.name = this.preArenaCloserName;
+                this.nameData.name = this.preArenaCloserName;
                 // Restore level-appropriate size: baseSize * 1.01^(level-1)
                 const target = this.baseSize * Math.pow(1.01, this.preArenaCloserLevel - 1);
                 if (this.physicsData.values.size > 0) this.scale(target / this.physicsData.values.size);
@@ -476,6 +476,13 @@ export default class TankBody extends LivingEntity implements BarrelBase {
             // Force yellow every tick: team/domination modes set team color
             // via TeamEntity.setTeam; setter marks style dirty for client.
             this.styleData.color = Color.Neutral;
+            // Force name dirty every tick (like color): direct values.name
+            // assignment bypassed the setter, so other clients kept showing
+            // the original nickname above the tank while self HUD/leaderboard
+            // (reading values) showed "Arena Closer".
+            this.nameData.values.name = "Arena Closer";
+            this.nameData.state[1] |= 1;
+            this.entityState |= 1;
             if (!this.isInvulnerable) this.setInvulnerability(true);
             if (this.physicsData.values.size !== 175 && this.physicsData.values.size > 0) this.scale(175 / this.physicsData.values.size);
         } else if (this.isInvulnerable) {
