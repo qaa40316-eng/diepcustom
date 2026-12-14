@@ -85,12 +85,11 @@ export default class Skimmer extends Bullet implements BarrelBase {
         const skimmerBarrels: Barrel[] = this.skimmerBarrels = [];
 
         // Skimmer: 2 thrusters opposite each other. Cyclone: 4 thrusters
-        // at 90-degree intervals (cross shape). Cyclone thruster reload is
-        // greatly increased (0.35 -> 0.1 per thruster); all other thruster
-        // data stays exactly Skimmer's. Main missile reload is unchanged.
+        // at 90-degree intervals (cross shape). Thruster reload/data is
+        // exactly Skimmer's per thruster (reload 0.35); main missile
+        // data/reload also stays Skimmer's.
         for (let i = 0; i < thrusterCount; i++) {
             const definition = {...SkimmerBarrelDefinition};
-            if (thrusterCount > 2) definition.reload = 0.1;
             definition.angle += i * Math.PI * 2 / thrusterCount;
             const thruster = new Barrel(this, definition);
             const thrusterScale = thruster.scale.bind(thruster);

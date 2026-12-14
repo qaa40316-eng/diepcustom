@@ -447,16 +447,21 @@ class CycloneSquareAddon extends Addon {
         // shrunk to 0.8x per user tweak (circumradius ~15.9).
         // GuardObject multiplies scale by SQRT1_2, so 0.4512 gives
         // size = owner * 0.319.
-        const square = this.createGuard(4, 0.4512, 0, 0);
+        const square = this.createGuard(4, 0.4512, Math.PI / 2, 0);
         square.styleData.values.color = Color.Barrel; // grey
         square.styleData.values.flags |= StyleFlags.showsAboveParent;
+        // Instant follow, no lag: GuardObject sets absoluteRotation, which
+        // made the square a world-angle entity updated from server packets
+        // (25 tps + client interpolation), while the own tank's barrel aim
+        // is client-predicted from the mouse - so the square visibly
+        // trailed the barrel. Clear absoluteRotation and keep a constant
+        // relative angle (+45 degrees from flat-edge, like the icon) so
+        // the client rotates the square with the parent tank in the same
+        // frame as the barrel, exactly like barrels themselves.
+        square.positionData.values.flags &= ~PositionFlags.absoluteRotation;
         const ownerRef = owner;
         square.tick = () => {
             square.reloadTime = ownerRef.reloadTime;
-            // Follow the barrel aim exactly (absoluteRotation is set by
-            // GuardObject, so this angle is world-space like the tank's).
-            // +45 degrees from the original flat-edge orientation.
-            square.positionData.angle = ownerRef.positionData.values.angle + Math.PI / 2;
         };
     }
 }
