@@ -438,6 +438,27 @@ class BlenderAddon extends Addon {
     }
 }
 
+/** Cyclone addon: grey square at the exact center of the body, its
+ * edges rotating with the barrel aim direction. */
+class CycloneSquareAddon extends Addon {
+    public constructor(owner: BarrelBase) {
+        super(owner);
+        // Cyclone.svg: center grey square side 28.2 on body radius 50
+        // (circumradius ~19.9). GuardObject multiplies scale by
+        // SQRT1_2, so 0.564 gives size = owner * 0.399.
+        const square = this.createGuard(4, 0.564, 0, 0);
+        square.styleData.values.color = Color.Barrel; // grey
+        square.styleData.values.flags |= StyleFlags.showsAboveParent;
+        const ownerRef = owner;
+        square.tick = () => {
+            square.reloadTime = ownerRef.reloadTime;
+            // Follow the barrel aim exactly (absoluteRotation is set by
+            // GuardObject, so this angle is world-space like the tank's).
+            square.positionData.angle = ownerRef.positionData.values.angle + Math.PI / 4;
+        };
+    }
+}
+
 /**
  * All addons in the game by their ID.
  */
@@ -461,4 +482,5 @@ export const AddonById: Record<addonId, typeof Addon | null> = {
     autorocket: AutoRocketAddon,
     spiesk: SpieskAddon,
     blender: BlenderAddon,
+    cyclonesquare: CycloneSquareAddon,
 }

@@ -8755,7 +8755,7 @@
   "speed": 1.0,
   "maxHealth": 50,
   "preAddon": "launcher",
-  "postAddon": null,
+  "postAddon": "cyclonesquare",
   "sides": 1,
   "borderWidth": 15,
   "barrels": [
@@ -8771,7 +8771,7 @@
     "trapezoidDirection": 0,
     "addon": null,
     "bullet": {
-     "type": "skimmer",
+     "type": "cyclone",
      "sizeRatio": 1.2,
      "health": 4.0,
      "damage": 1.0,

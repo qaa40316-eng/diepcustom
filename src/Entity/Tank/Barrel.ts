@@ -168,6 +168,11 @@ export default class Barrel extends ObjectEntity {
                 case "skimmer":
                     projectile = new Skimmer(this, this.tank, tankDefinition, angle, this.tank.inputs.attemptingRepel() ? -Skimmer.BASE_ROTATION : Skimmer.BASE_ROTATION);
                     break;
+                case "cyclone":
+                    // Cyclone: Skimmer missile appearance with 4 thrusters
+                    // in a cross; total output unchanged (see Skimmer.ts).
+                    projectile = new Skimmer(this, this.tank, tankDefinition, angle, this.tank.inputs.attemptingRepel() ? -Skimmer.BASE_ROTATION : Skimmer.BASE_ROTATION, 4);
+                    break;
                 case "rocket":
                     new Rocket(this, this.tank, tankDefinition, angle);
                     break;

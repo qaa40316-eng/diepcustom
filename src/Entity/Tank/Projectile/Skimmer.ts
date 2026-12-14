@@ -73,7 +73,7 @@ export default class Skimmer extends Bullet implements BarrelBase {
     /** The direction the bullet will rotating in. */
     private rotationPerTick = Skimmer.BASE_ROTATION;
 
-    public constructor(barrel: Barrel, tank: BarrelBase, tankDefinition: TankDefinition | null, shootAngle: number, direction: number) {
+    public constructor(barrel: Barrel, tank: BarrelBase, tankDefinition: TankDefinition | null, shootAngle: number, direction: number, thrusterCount: number = 2) {
         super(barrel, tank, tankDefinition, shootAngle);
         
         this.scaleFactor = this.physicsData.values.size / 50;
@@ -84,27 +84,22 @@ export default class Skimmer extends Bullet implements BarrelBase {
 
         const skimmerBarrels: Barrel[] = this.skimmerBarrels = [];
 
-        const s1 = new Barrel(this, SkimmerBarrelDefinition);
-        const s1Scale = s1.scale.bind(s1);
-        s1.scale = (value: number) => {
-            s1Scale(value);
-            if (!this.deletionAnimation) s1.physicsData.width = s1.definition.width;
+        // Skimmer: 2 thrusters opposite each other. Cyclone: 4 thrusters
+        // at 90-degree intervals (cross shape). Per-thruster reload scales
+        // with thruster count so total mini-bullet output stays the same.
+        for (let i = 0; i < thrusterCount; i++) {
+            const definition = {...SkimmerBarrelDefinition};
+            definition.angle += i * Math.PI * 2 / thrusterCount;
+            definition.reload = SkimmerBarrelDefinition.reload * thrusterCount / 2;
+            const thruster = new Barrel(this, definition);
+            const thrusterScale = thruster.scale.bind(thruster);
+            thruster.scale = (value: number) => {
+                thrusterScale(value);
+                if (!this.deletionAnimation) thruster.physicsData.width = thruster.definition.width;
+            }
+            thruster.styleData.values.color = this.styleData.values.color;
+            skimmerBarrels.push(thruster);
         }
-
-        const s2Definition = {...SkimmerBarrelDefinition};
-        s2Definition.angle += Math.PI
-
-        const s2 = new Barrel(this, s2Definition);
-        const s2Scale = s2.scale.bind(s2);
-        s2.scale = (value: number) => {
-            s2Scale(value);
-            if (!this.deletionAnimation) s2.physicsData.width = s2.definition.width;
-        }
-
-        s1.styleData.values.color = this.styleData.values.color;
-        s2.styleData.values.color = this.styleData.values.color;
-
-        skimmerBarrels.push(s1, s2);
 
         this.inputs = new Inputs();
         this.inputs.flags |= InputFlags.leftclick;
