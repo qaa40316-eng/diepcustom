@@ -156,10 +156,23 @@ export default class Minion extends Drone implements BarrelBase {
             const damages = variantDamage[variant.name] || [];
             this.variantBarrels = variant.barrels.map((def, i) => new Barrel(this, {
                 ...def,
+                // Overseer variant: drones are mouse-controllable only
+                // when the Decade itself is player-controlled
+                // (canControlDrones from the spawner barrel; the boss
+                // overrides it to false, keeping its drones autonomous).
+                // The player's mouse reaches the drones via
+                // droneControlTank() below, since a drone's own tank is
+                // this minion and its inputs are the minion AI's.
+                ...(variant.name === "Overseer" ? { canControlDrones: this.canControlDrones } : {}),
                 bullet: {
                     ...def.bullet,
                     damage: damages[i] ?? def.bullet.damage,
                     health: def.bullet.health * 1.5,
+                    // Minion bullet speed +40% (2026-12-14): e.g.
+                    // Twin/MG/Flank/Tri-Angle 1.0 -> 1.4, Sniper
+                    // 1.4 -> 1.96, Destroyer 0.7 -> 0.98, Overseer
+                    // drone 0.8 -> 1.12. Damage table unchanged.
+                    speed: def.bullet.speed * 1.4,
                     color: Color.Shiny
                 }
             }));
@@ -189,6 +202,21 @@ export default class Minion extends Drone implements BarrelBase {
         this.ai.movementSpeed = this.ai.aimSpeed = this.baseAccel;
 
         this.arenaMobID = "factoryDrone";
+    }
+
+    /**
+     * Tank whose mouse controls this minion's drones (Overseer variant),
+     * or null to keep them autonomous. Player-playable Decade: the
+     * player tank, so holding left/right mouse steers the Overseer
+     * minion's drones to/away from the cursor like a normal Overseer;
+     * releasing the mouse returns them to AI auto-attack (same
+     * hold-to-control / release-to-auto pattern as Auto Smasher,
+     * handled by Drone.tick's usingAI switch).
+     * Boss Decade: canControlDrones is forced false on its spawners,
+     * so this returns null and the drones stay on AI.
+     */
+    public droneControlTank(): BarrelBase | null {
+        return this.canControlDrones ? this.tank : null;
     }
 
     /** This allows for factory to hook in before the entity moves. */

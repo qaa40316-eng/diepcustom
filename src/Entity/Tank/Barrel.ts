@@ -186,9 +186,15 @@ export default class Barrel extends ObjectEntity {
                 case "trap":
                     projectile = new Trap(this, this.tank, tankDefinition, angle);
                     break;
-                case "drone":
-                    projectile = new Drone(this, this.tank, tankDefinition, angle);
+                case "drone": {
+                    const drone = new Drone(this, this.tank, tankDefinition, angle);
+                    // Decade Overseer minion: steer its drones with the
+                    // controlling player's mouse (null for the boss,
+                    // whose drones stay autonomous).
+                    if (this.tank instanceof Minion) drone.controlTank = this.tank.droneControlTank();
+                    projectile = drone;
                     break;
+                }
                 case "necrodrone":
                     projectile = new NecromancerSquare(this, this.tank, tankDefinition, angle);
                     break;

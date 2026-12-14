@@ -40,6 +40,16 @@ export default class Drone extends Bullet {
 
     /** Cached prop of the definition. */
     protected canControlDrones: boolean;
+
+    /**
+     * Optional tank whose inputs (mouse) control this drone instead of
+     * `tank`'s. Used by Decade's Overseer minion: the drone's tank is
+     * the minion (whose inputs are its AI), but when a player controls
+     * the Decade, the drones must follow the player's mouse like a
+     * normal Overseer's. Null for ordinary drones and for the boss
+     * Decade (autonomous AI).
+     */
+    public controlTank: BarrelBase | null = null;
     
     /** Percent of accel applied when dying. */
     public deathAccelFactor = 1.0;
@@ -94,8 +104,9 @@ export default class Drone extends Bullet {
     }
 
     public tick(tick: number) {
-        const usingAI = !this.canControlDrones || this.tank.inputs.deleted || (!this.tank.inputs.attemptingShot() && !this.tank.inputs.attemptingRepel());
-        const inputs = !usingAI ? this.tank.inputs : this.ai.inputs;
+        const controlInputs = this.controlTank ? this.controlTank.inputs : this.tank.inputs;
+        const usingAI = !this.canControlDrones || controlInputs.deleted || (!controlInputs.attemptingShot() && !controlInputs.attemptingRepel());
+        const inputs = !usingAI ? controlInputs : this.ai.inputs;
 
         if (usingAI && this.ai.state === AIState.idle) {
             const delta = {

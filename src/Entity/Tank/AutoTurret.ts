@@ -64,7 +64,9 @@ export const AutoTurretDefinition: BarrelDefinition = {
 export const decadeTurretBarrel = (angle: number, scale: number = 1, length: number = 55): BarrelDefinition => ({
     angle, offset: 0, size: length * scale, width: (42 * 0.7) * scale, delay: 0,
     reload: 1, recoil: 0.3, isTrapezoid: false, trapezoidDirection: 0, addon: null,
-    bullet: { type: "bullet", health: 1, damage: 0.65, speed: 1.2, scatterRate: 1, lifeLength: 1, sizeRatio: 1, absorbtionFactor: 1, color: Color.Shiny, aboveBody: true }
+    // Bullet speed 1.2 -> 1.68 (+40%, 2026-12-14), shared by the boss
+    // and player-playable Decade via createDecadeTurret.
+    bullet: { type: "bullet", health: 1, damage: 0.65, speed: 1.68, scatterRate: 1, lifeLength: 1, sizeRatio: 1, absorbtionFactor: 1, color: Color.Shiny, aboveBody: true }
 });
 
 /** Builds Decade's triple turret on `owner` (boss or playable tank). */
