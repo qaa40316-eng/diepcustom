@@ -7781,8 +7781,8 @@
   "speed": 1.0,
   "maxHealth": 50,
   "preAddon": null,
-  "postAddon": null,
-  "sides": 8,
+  "postAddon": "rotatedoctagon",
+  "sides": 1,
   "borderWidth": 15,
   "barrels": [
    {
@@ -7804,7 +7804,15 @@
      "speed": 0.56,
      "scatterRate": 1.0,
      "lifeLength": -1,
-     "absorbtionFactor": 1.2
+     "absorbtionFactor": 1.2,
+     "minionVariants": [
+      0,
+      1,
+      6,
+      7,
+      8
+     ],
+     "minionVariantStyle": "automator"
     },
     "droneCount": 6,
     "canControlDrones": true,
@@ -8559,8 +8567,8 @@
   "speed": 1.0,
   "maxHealth": 50,
   "preAddon": null,
-  "postAddon": null,
-  "sides": 8,
+  "postAddon": "rotatedoctagon",
+  "sides": 1,
   "borderWidth": 15,
   "barrels": [
    {

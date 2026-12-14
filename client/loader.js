@@ -408,6 +408,29 @@ if (typeof CUSTOM_ADDONS !== "undefined") {
     };
 }
 
+// Automator / Resurrector icon: "rotatedoctagon" postAddon has no
+// WASM builtin id. The tankdef struct has no sides field for an
+// octagon (only square / 16-gon flags), so icons drew a circle.
+// Draw the octagon over the icon body at the pack body angle
+// (22.5 degrees, edge/vertex swapped vs vertex-forward), absolute
+// icon size: circumradius 50 / cos(22.5deg) = 54.1 so the apothem
+// equals the icon body radius 50 and covers the circle. Color
+// follows the icon entity (team color), barrels come from the
+// tankdef struct as before.
+if (typeof CUSTOM_ADDONS !== "undefined") {
+    CUSTOM_ADDONS.rotatedoctagon = entity => {
+        if (!(entity instanceof $Entity)) return;
+        const octagon = entity.createChild(false);
+        octagon.defaults();
+        octagon.physicsData.sides = 8;
+        octagon.physicsData.size = 54.1;
+        octagon.positionData.angle = Math.PI / 8;
+        octagon.styleData.color = entity.styleData.color;
+        octagon.styleData.borderWidth = 7.5;
+        octagon.styleData.showsAboveParent = true;
+    };
+}
+
 // Decade icon: "decadeturret" postAddon (playable Sandbox Decade)
 // likewise has no WASM builtin id. This callback only runs when the
 // WASM builds a tank from its tankdef for UI icons (leaderboard,

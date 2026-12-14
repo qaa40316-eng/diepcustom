@@ -21,7 +21,7 @@ import { Tank, Color } from "./Enums";
 import _TankDefinitions from "./TankDefinitions.json";
 
 /** The types of post addons that exist in the game, by their id. */
-export type postAddonId = "dompronounced" | "auto5" | "auto3" | "autosmasher" | "spike" | "pronounced" | "smasher" | "landmine" | "autoturret" | "decadeturret" | "cyclonesquare" | "weirdspike" | "auto2" | "auto7" | "autorocket" | "spiesk"
+export type postAddonId = "dompronounced" | "auto5" | "auto3" | "autosmasher" | "spike" | "pronounced" | "smasher" | "landmine" | "autoturret" | "decadeturret" | "cyclonesquare" | "rotatedoctagon" | "weirdspike" | "auto2" | "auto7" | "autorocket" | "spiesk"
 /** The types of post addons that exist in the game, by their id. */
 export type preAddonId = "dombase" | "launcher" | "blender"
 /** A joint list of all post addon ids and pre addon ids. */
@@ -66,8 +66,10 @@ export interface BulletDefinition {
     speedGroups?: number[];
     /** Per-group size multipliers for count shots, split evenly. */
     sizeGroups?: number[];
-    /** For minion bullets: tank definition IDs randomly chosen per spawned minion (Decade boss + playable). */
+    /** For minion bullets: tank definition IDs randomly chosen per spawned minion (Decade boss + playable, Automator). */
     minionVariants?: number[];
+    /** Variant flavour: "decade" (default, uniform 30-level size, green, damage table) or "automator" (factory-minion size/HP/color unchanged, pack minion weapon stats). */
+    minionVariantStyle?: "decade" | "automator";
     /** Bullet renders above the shooter's body (Decade's mounted triple turret sits on top of the body, so its bullets must come out over the body, not underneath it). */
     aboveBody?: boolean;
 }

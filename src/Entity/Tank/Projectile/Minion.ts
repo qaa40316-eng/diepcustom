@@ -71,6 +71,8 @@ export default class Minion extends Drone implements BarrelBase {
     private isSmasherVariant = false;
     /** Uniform 30-level body radius for variant minions (0 = factory minion). */
     private variantBodySize = 0;
+    /** Automator variant: factory-minion size/HP/color, pack weapon stats. */
+    private isAutomatorVariant = false;
 
     /** The camera entity (used as team) of the minion. */
     public cameraEntity: CameraEntity;
@@ -116,9 +118,12 @@ export default class Minion extends Drone implements BarrelBase {
             // Machine Gun 75% at reload x0.5, Twin 65% dual alternating,
             // Smasher no barrel, collision only (body damage 12).
             this.variantTankId = variantTankId!;
-            this.styleData.values.color = Color.Shiny;
-            this.ai.viewRange = 1400;
-            this.reloadTime = 11;
+            this.isAutomatorVariant = bulletDefinition.minionVariantStyle === "automator";
+            if (!this.isAutomatorVariant) {
+                this.styleData.values.color = Color.Shiny;
+                this.ai.viewRange = 1400;
+                this.reloadTime = 11;
+            }
             const level = variant.levelRequirement || 15;
             // Uniform size by user request (2026-12-14): every Decade
             // minion is 30-level size (50*1.01^29 = 66.73) regardless
@@ -132,17 +137,28 @@ export default class Minion extends Drone implements BarrelBase {
             // dirty flags mark size/health for the update packet
             // (same lesson as the AC name/color sync bugs).
             const isThirty = level >= 30;
-            this.variantBodySize = 50 * Math.pow(1.01, 29);
-            this.physicsData.size = this.variantBodySize;
-            // Match TankBody, which always sends width = size * widthRatio;
-            // the Bullet constructor leaves width at 0, unlike a real tank.
-            this.physicsData.width = this.variantBodySize;
-            this.scaleFactor = this.physicsData.values.size / 50;
-            this.healthData.maxHealth = isThirty
-                ? variant.maxHealth + 2 * (level - 1)
-                : 60;
-            this.healthData.health = this.healthData.values.maxHealth;
-            this.damagePerTick = variant.name === "Smasher" ? 12 : 8;
+            if (this.isAutomatorVariant) {
+                // Automator minion (2026-12-14): spawn size unchanged
+                // from the plain factory/Automator minion - keep the
+                // size/HP/body damage/color the Bullet constructor
+                // derived from the spawner bullet, only the barrels
+                // change to the variant class's, scaled to this body
+                // via scaleFactor (already size / 50 above).
+                this.variantBodySize = this.physicsData.values.size;
+                this.physicsData.width = this.variantBodySize;
+            } else {
+                this.variantBodySize = 50 * Math.pow(1.01, 29);
+                this.physicsData.size = this.variantBodySize;
+                // Match TankBody, which always sends width = size * widthRatio;
+                // the Bullet constructor leaves width at 0, unlike a real tank.
+                this.physicsData.width = this.variantBodySize;
+                this.scaleFactor = this.physicsData.values.size / 50;
+                this.healthData.maxHealth = isThirty
+                    ? variant.maxHealth + 2 * (level - 1)
+                    : 60;
+                this.healthData.health = this.healthData.values.maxHealth;
+                this.damagePerTick = variant.name === "Smasher" ? 12 : 8;
+            }
             const variantDamage: Record<string, number[]> = {
                 "Destroyer": [6],
                 "Overseer": [1.5, 1.5],
@@ -154,8 +170,24 @@ export default class Minion extends Drone implements BarrelBase {
                 "Smasher": []
             };
             const damages = variantDamage[variant.name] || [];
+            // Automator minion weapon stats from the 10th Anniversary
+            // pack projectiles (Minion Tank/Twin/Sniper/Machine Gun/
+            // Flank Guard): [damage, penetration(health), speed, recoil]
+            // multipliers; reload/scatter/delay already match the class
+            // definitions (Sniper reload 1.5, Machine Gun 0.5, Twin
+            // delay 0.5). Mouse control + auto-attack are the normal
+            // factory-minion behaviour in tickMixin below.
+            const automatorStats: Record<string, number[]> = {
+                "Tank": [0.4, 0.4, 0.8, 0.4],
+                "Twin": [0.26, 0.36, 0.8, 0.3],
+                "Sniper": [0.4, 0.4, 1.12, 1.2],
+                "Machine Gun": [0.28, 0.4, 0.8, 0.4],
+                "Flank Guard": [0.4, 0.4, 0.8, 0.4]
+            };
+            const autoStats = automatorStats[variant.name];
             this.variantBarrels = variant.barrels.map((def, i) => new Barrel(this, {
                 ...def,
+                ...(this.isAutomatorVariant && autoStats ? { recoil: autoStats[3] } : {}),
                 // Overseer variant: drones are mouse-controllable only
                 // when the Decade itself is player-controlled
                 // (canControlDrones from the spawner barrel; the boss
@@ -164,7 +196,12 @@ export default class Minion extends Drone implements BarrelBase {
                 // droneControlTank() below, since a drone's own tank is
                 // this minion and its inputs are the minion AI's.
                 ...(variant.name === "Overseer" ? { canControlDrones: this.canControlDrones } : {}),
-                bullet: {
+                bullet: this.isAutomatorVariant && autoStats ? {
+                    ...def.bullet,
+                    damage: autoStats[0],
+                    health: autoStats[1],
+                    speed: autoStats[2]
+                } : {
                     ...def.bullet,
                     damage: damages[i] ?? def.bullet.damage,
                     health: def.bullet.health * 1.5,
@@ -229,7 +266,7 @@ export default class Minion extends Drone implements BarrelBase {
             this.physicsData.size = this.variantBodySize;
             this.physicsData.width = this.variantBodySize;
         }
-        this.reloadTime = this.variantTankId !== null ? 11 : this.tank.reloadTime;
+        this.reloadTime = this.variantTankId !== null && !this.isAutomatorVariant ? 11 : this.tank.reloadTime;
 
         const usingAI = !this.canControlDrones || !this.tank.inputs.attemptingShot() && !this.tank.inputs.attemptingRepel();
         const inputs = !usingAI ? this.tank.inputs : this.ai.inputs;

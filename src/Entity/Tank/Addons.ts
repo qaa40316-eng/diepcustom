@@ -477,6 +477,39 @@ class CycloneSquareAddon extends Addon {
     }
 }
 
+/** Rotated octagon body (Automator / Resurrector, the Factory /
+ * Necromancer 60-level upgrades): the pack body is sides 8 with
+ * angle 0.3927 (22.5 degrees), which the conversion dropped, so the
+ * octagon sat vertex-forward. A regular octagon rotated 45 degrees
+ * maps onto itself; the visible edge/vertex swap is the pack's
+ * 22.5-degree offset. The tank definition body is a circle
+ * (sides 1, baseSizeOverride 44.23 kept) and this addon draws the
+ * octagon over it at relative angle +22.5 degrees, instant-following
+ * the aim like barrels (no absoluteRotation lag, same as the
+ * Cyclone square). Circumradius = body size / cos(22.5deg) so the
+ * octagon's apothem equals the body radius and fully covers the
+ * circle underneath; GuardObject multiplies scale by SQRT1_2, so
+ * 1.531 gives size = owner * 1.082. Color/opacity sync with the
+ * body every tick via setters (team color, death fade). */
+class RotatedOctagonAddon extends Addon {
+    public constructor(owner: BarrelBase) {
+        super(owner);
+        const octagon = this.createGuard(8, 1.531, Math.PI / 8, 0);
+        octagon.styleData.values.color = owner.styleData.values.color;
+        octagon.styleData.values.flags |= StyleFlags.showsAboveParent;
+        octagon.positionData.values.flags &= ~PositionFlags.absoluteRotation;
+        const ownerRef = owner;
+        octagon.styleData.values.opacity = ownerRef.styleData.values.opacity;
+        octagon.tick = () => {
+            octagon.reloadTime = ownerRef.reloadTime;
+            if (!octagon.deletionAnimation) {
+                octagon.styleData.color = ownerRef.styleData.values.color;
+                octagon.styleData.opacity = ownerRef.styleData.values.opacity;
+            }
+        };
+    }
+}
+
 /**
  * All addons in the game by their ID.
  */
@@ -501,4 +534,5 @@ export const AddonById: Record<addonId, typeof Addon | null> = {
     spiesk: SpieskAddon,
     blender: BlenderAddon,
     cyclonesquare: CycloneSquareAddon,
+    rotatedoctagon: RotatedOctagonAddon,
 }
