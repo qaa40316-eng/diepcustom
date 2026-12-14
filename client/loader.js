@@ -442,8 +442,13 @@ if (typeof CUSTOM_ADDONS !== "undefined") {
         }
         // Central Triple Shot turret, absolute upgrade-icon
         // sizes (socket 25 / center 55 / sides 44 / width
-        // 29.4). Center barrel stays longest and is drawn
-        // last (on top), sides shorter.
+        // 29.4). Center barrel stays longest, sides shorter.
+        // Barrels sit below the circular socket: they are
+        // socket children with showsAboveParent = false, so
+        // they draw before (under) the socket circle, which
+        // itself stays above the decagon body. Center barrel
+        // is still created last, so it stays on top of the
+        // side barrels, just under the socket.
         const socket = entity.createChild(false);
         socket.defaults();
         socket.physicsData.sides = 1;
@@ -463,7 +468,7 @@ if (typeof CUSTOM_ADDONS !== "undefined") {
             barrel.positionData.y = Math.sin(angle) * (length / 2);
             barrel.styleData.color = 1; // Color.Barrel
             barrel.styleData.borderWidth = 7.5;
-            barrel.styleData.showsAboveParent = true;
+            barrel.styleData.showsAboveParent = false; // under socket circle
         }
     };
 }
