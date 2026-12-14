@@ -408,16 +408,20 @@ if (typeof CUSTOM_ADDONS !== "undefined") {
         if (!(entity instanceof $Entity)) return;
         entity.physicsData.sides = 10;
         // Central Triple Shot turret, same proportions as in game
-        // (socket 25 / center 55 / sides 44 on a body of radius 67),
-        // scaled by entity.size / 67 because leaderboard, death
-        // screen and upgrade icons create the entity at different
-        // sizes and the WASM does not rescale addon children.
-        // Icon-only legibility tweaks vs in game: barrels narrower
-        // than the in-game 29.4 width and borders scaled with the
-        // icon, otherwise socket + 3 overlapping barrels merge
-        // into one grey blob at icon size. Center barrel stays
-        // longest and is drawn last (on top), sides shorter.
-        const unit = (entity.physicsData.size || 50) / 67;
+        // (socket 25 / center 55 / sides 44 / width 29.4).
+        // Do NOT divide by the in-game body radius 67 here: the
+        // icon entity the WASM hands this callback is not radius
+        // 67 (measured from the death-screen screenshot, socket
+        // and barrel tips rendered at ~65% of the intended
+        // proportion, i.e. entity.size / 67 shrank the turret a
+        // second time on top of the icon's own scaling, leaving
+        // a tiny grey blob). Scaling by entity.size / 50 keeps
+        // the turret at full in-game size relative to the icon
+        // body (radius 50 in tankdef units, like the config.js
+        // auto2 addon socket 25 / barrel 55), so all 3 barrels
+        // stay clearly readable. Center barrel stays longest
+        // and is drawn last (on top), sides shorter.
+        const unit = (entity.physicsData.size || 50) / 50;
         const socket = entity.createChild(false);
         socket.defaults();
         socket.physicsData.sides = 1;
@@ -431,7 +435,7 @@ if (typeof CUSTOM_ADDONS !== "undefined") {
             barrel.defaults();
             barrel.physicsData.sides = 2;
             barrel.physicsData.size = length;
-            barrel.physicsData.width = 20 * unit;
+            barrel.physicsData.width = 29.4 * unit;
             barrel.positionData.angle = angle;
             barrel.positionData.x = Math.cos(angle) * (length / 2);
             barrel.positionData.y = Math.sin(angle) * (length / 2);
@@ -640,7 +644,18 @@ Module.loadTankDefinitions = () => {
         // size/width/offset by 50/baseSizeOverride and fold distance
         // into size, so icon proportions match the in-game tank
         // instead of looking like an outdated definition.
-        const iconScale = 50 / (tank.baseSizeOverride || 50);
+        // Decade exception: applying 50/67 to its spawners left
+        // only tiny grey tips poking past the decagon edges on
+        // the leaderboard/death-screen icon (user screenshot),
+        // far less protrusion than in game (tip 110 vs apothem
+        // 63.7 on body 67). Keep Decade's spawner barrels at
+        // full definition size/width in the icon struct so they
+        // clearly protrude from the edges like in game. This is
+        // icon-only: the struct is never used for in-game
+        // entities, so player/Boss Decade are untouched.
+        const iconScale = tank.postAddon === "decadeturret"
+            ? 1
+            : 50 / (tank.baseSizeOverride || 50);
         const barrels = tank.barrels ? tank.barrels.map(barrel => { // barrel fields
             return [
                 { offset: 0, type: "f32", value: barrel.angle },
