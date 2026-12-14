@@ -440,9 +440,10 @@ if (typeof CUSTOM_ADDONS !== "undefined") {
             spawner.styleData.borderWidth = 7.5;
             spawner.styleData.showsAboveParent = false;
         }
-        // Central Triple Shot turret, absolute upgrade-icon
-        // sizes (socket 25 / center 55 / sides 44 / width
-        // 29.4). Center barrel stays longest, sides shorter.
+        // Central Triple Shot turret, absolute icon sizes at
+        // ~0.75 of the in-game proportion (socket 19 / center
+        // 41 / sides 33 / width 22). Center barrel stays
+        // longest, sides shorter.
         // Barrels sit below the circular socket: they are
         // socket children with showsAboveParent = false, so
         // they draw before (under) the socket circle, which
@@ -452,17 +453,17 @@ if (typeof CUSTOM_ADDONS !== "undefined") {
         const socket = entity.createChild(false);
         socket.defaults();
         socket.physicsData.sides = 1;
-        socket.physicsData.size = 25;
+        socket.physicsData.size = 19;
         socket.styleData.color = 1; // Color.Barrel
         socket.styleData.borderWidth = 7.5;
         socket.styleData.showsAboveParent = true;
         for (const angle of [-Math.PI / 8, Math.PI / 8, 0]) {
-            const length = angle === 0 ? 55 : 44; // side barrels shorter
+            const length = angle === 0 ? 41 : 33; // side barrels shorter
             const barrel = socket.createChild(true);
             barrel.defaults();
             barrel.physicsData.sides = 2;
             barrel.physicsData.size = length;
-            barrel.physicsData.width = 29.4;
+            barrel.physicsData.width = 22;
             barrel.positionData.angle = angle;
             barrel.positionData.x = Math.cos(angle) * (length / 2);
             barrel.positionData.y = Math.sin(angle) * (length / 2);
