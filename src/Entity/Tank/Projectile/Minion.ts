@@ -69,7 +69,7 @@ export default class Minion extends Drone implements BarrelBase {
     public variantTankId: number | null = null;
     /** Decade Smasher variant: rams its target instead of orbiting it. */
     private isSmasherVariant = false;
-    /** Tier body radius for variant minions (0 = factory minion). */
+    /** Uniform 30-level body radius for variant minions (0 = factory minion). */
     private variantBodySize = 0;
 
     /** The camera entity (used as team) of the minion. */
@@ -103,7 +103,7 @@ export default class Minion extends Drone implements BarrelBase {
         if (variant) {
             // Decade minion: a real lvl 15/30 tank class (Twin/Sniper/Machine
             // Gun/Flank Guard at 15, Tri-Angle/Destroyer/Overseer/Smasher at
-            // 30), green, autonomous AI. Body size is set by tier below,
+            // 30), green, autonomous AI. Body size is uniform 30-level below,
             // NOT the factory-minion bullet fields:
             // the spawner bullet's compensated health/damage would otherwise
             // give ~13 HP and ~29 body damage. Bullet health keeps a mild
@@ -120,22 +120,19 @@ export default class Minion extends Drone implements BarrelBase {
             this.ai.viewRange = 1400;
             this.reloadTime = 11;
             const level = variant.levelRequirement || 15;
-            // Tier size, deliberately NOT the real-tank growth formula
-            // (50*1.01^(lvl-1) = 57.5 at 15 vs 66.8 at 30): the user
-            // reported every minion fixed at 30-level size in game
-            // (2026-12-14). Keep the
-            // 30-level classes at their true 66.8 and shrink the
-            // 15-level classes to 45 (scaleFactor 0.9), a ~1.48x
-            // diameter gap that is obvious at a glance. Barrels and
-            // the Smasher guard are built after this from scaleFactor /
-            // owner size, so they shrink proportionally; bullet size
-            // follows barrel width the same way. HP follows the tier:
-            // 15-level 60 (was 78), 30-level 108 (unchanged).
+            // Uniform size by user request (2026-12-14): every Decade
+            // minion is 30-level size (50*1.01^29 = 66.73) regardless
+            // of whether its class appearance is a 15-level or
+            // 30-level tank. Barrels and the Smasher guard are built
+            // after this from scaleFactor / owner size, so they scale
+            // with the body; bullet size follows barrel width.
+            // HP still follows the tier (user only specified size):
+            // 15-level 60, 30-level 108.
             // Use the physics/health setters, not values.*, so the
             // dirty flags mark size/health for the update packet
             // (same lesson as the AC name/color sync bugs).
             const isThirty = level >= 30;
-            this.variantBodySize = isThirty ? 50 * Math.pow(1.01, 29) : 45;
+            this.variantBodySize = 50 * Math.pow(1.01, 29);
             this.physicsData.size = this.variantBodySize;
             // Match TankBody, which always sends width = size * widthRatio;
             // the Bullet constructor leaves width at 0, unlike a real tank.
@@ -196,7 +193,7 @@ export default class Minion extends Drone implements BarrelBase {
 
     /** This allows for factory to hook in before the entity moves. */
     protected tickMixin(tick: number) {
-        // Re-assert the tier size every tick. The setters no-op when the
+        // Re-assert the uniform size every tick. The setters no-op when the
         // value is unchanged (no packet spam), but if anything ever
         // resets size/width after creation, the dirty flag makes the
         // next update packet carry the correction to the client.
