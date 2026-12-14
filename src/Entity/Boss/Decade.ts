@@ -59,12 +59,12 @@ export default class Decade extends AbstractBoss {
         // spawners protrude far more than the playable version's.
         this.physicsData.values.size = 67;
 
-        // Spawner size 90x28.99, distance 10: decagon side length is
+        // Spawner size 100x28.99, distance 10: decagon side length is
         // 2*67*sin(18deg) = 41.41, and WASM trapezoid rendering
         // widens the definition width by ~1/0.7, so 41.41*0.7 = 28.99
         // makes the rendered lower (wide) base match one decagon
-        // edge. Length/distance push the tip to 100, protruding
-        // 36.3 past the apothem (63.72); at size 80/distance 0 the
+        // edge. Length/distance push the tip to 110, protruding
+        // 46.3 past the apothem (63.72); at size 80/distance 0 the
         // protrusion was only 16.3 after the body-radius fix and
         // the spawners were effectively invisible behind the body
         // border. Width stays 28.99 so the base still equals the
