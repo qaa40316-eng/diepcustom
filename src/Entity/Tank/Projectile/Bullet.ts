@@ -62,9 +62,14 @@ export default class Bullet extends LivingEntity {
 
         this.relationsData.values.owner = tank;
 
-        tank.rootParent.styleData.zIndex = barrel.game.entities.zIndex++;
-
         const bulletDefinition = barrel.definition.bullet;
+
+        // Normally the body is bumped above the new bullet (bullets emerge
+        // from under the body edge). Mounted-turret bullets flagged
+        // aboveBody (Decade's triple turret) skip that bump: the bullet's
+        // fresh zIndex from the constructor is already the newest, so it
+        // renders over the body and turret it was fired from.
+        if (!bulletDefinition.aboveBody) tank.rootParent.styleData.zIndex = barrel.game.entities.zIndex++;
         const scaleFactor = tank.scaleFactor;
         const statLevels = tank.cameraEntity.cameraData?.values.statLevels.values;
 
@@ -115,6 +120,18 @@ export default class Bullet extends LivingEntity {
 
     public tick(tick: number) {
         super.tick(tick);
+
+        // aboveBody bullets (Decade turret): while still over the body,
+        // stay on top even if something else (e.g. a minion spawning)
+        // bumps the body's zIndex above this bullet.
+        if (this.barrelEntity.definition.bullet.aboveBody) {
+            const body = this.tank.rootParent;
+            const { x, y } = body.getWorldPosition();
+            const dx = this.positionData.values.x - x;
+            const dy = this.positionData.values.y - y;
+            const reach = body.physicsData.values.size + this.physicsData.values.size;
+            if (dx * dx + dy * dy < reach * reach) this.styleData.zIndex = this.game.entities.zIndex++;
+        }
 
         if (tick === this.spawnTick + 1) this.addVelocity(this.movementAngle, this.baseSpeed);
         else this.maintainVelocity(this.usePosAngle ? this.positionData.values.angle : this.movementAngle, this.baseAccel);

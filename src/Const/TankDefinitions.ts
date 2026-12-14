@@ -68,6 +68,8 @@ export interface BulletDefinition {
     sizeGroups?: number[];
     /** For minion bullets: tank definition IDs randomly chosen per spawned minion (Decade boss + playable). */
     minionVariants?: number[];
+    /** Bullet renders above the shooter's body (Decade's mounted triple turret sits on top of the body, so its bullets must come out over the body, not underneath it). */
+    aboveBody?: boolean;
 }
 
 /**
