@@ -672,7 +672,15 @@ Module.loadTankDefinitions = () => {
         lastPtr = ptr;
     }
 
-    $(MOD_CONFIG.memory.tankDefinitionsCount).i32 = Module.tankDefinitions.filter(e => Boolean(e)).length; // tankId xor based off this
+    // Must cover the highest tank id + 1, not the non-null count:
+    // leaderboard/death-screen icons look the tank up by id (Decade
+    // is 81) and the WASM bounds-checks against this count, so the
+    // old non-null count (80, with nulls at 30/37) left ids 80/81
+    // out of range and those icons never synced, even though the
+    // upgrade menu (direct getTankDefinition) showed them fine.
+    // Null slots are now devOnly placeholders server-side, so this
+    // equals the server TankCount and the tankId xor stays in sync.
+    $(MOD_CONFIG.memory.tankDefinitionsCount).i32 = Module.tankDefinitions.length; // tankId xor based off this
 };
 
 // Executes a command callback from a command context

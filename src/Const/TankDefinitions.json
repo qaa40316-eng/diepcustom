@@ -4053,7 +4053,88 @@
    }
   ]
  },
- null,
+ {
+  "id": 30,
+  "name": "",
+  "upgradeMessage": "",
+  "levelRequirement": 0,
+  "upgrades": [],
+  "flags": {
+   "invisibility": false,
+   "zoomAbility": false,
+   "canClaimSquares": false,
+   "devOnly": true
+  },
+  "visibilityRateShooting": 0.23,
+  "visibilityRateMoving": 0.08,
+  "invisibilityRate": 0.03,
+  "fieldFactor": 1.0,
+  "absorbtionFactor": 1,
+  "speed": 1.0,
+  "maxHealth": 50,
+  "preAddon": null,
+  "postAddon": null,
+  "sides": 1,
+  "borderWidth": 15,
+  "barrels": [
+   {
+    "angle": 0.0,
+    "offset": 0.0,
+    "size": 95.0,
+    "width": 42.0,
+    "delay": 0.0,
+    "reload": 1.0,
+    "recoil": 1.0,
+    "isTrapezoid": false,
+    "trapezoidDirection": 0,
+    "addon": null,
+    "bullet": {
+     "type": "bullet",
+     "sizeRatio": 1.0,
+     "health": 1.0,
+     "damage": 1.0,
+     "speed": 1.0,
+     "scatterRate": 1.0,
+     "lifeLength": 1,
+     "absorbtionFactor": 1.0
+    }
+   }
+  ],
+  "stats": [
+   {
+    "name": "Movement Speed",
+    "max": 7
+   },
+   {
+    "name": "Reload",
+    "max": 7
+   },
+   {
+    "name": "Bullet Damage",
+    "max": 7
+   },
+   {
+    "name": "Bullet Penetration",
+    "max": 7
+   },
+   {
+    "name": "Bullet Speed",
+    "max": 7
+   },
+   {
+    "name": "Body Damage",
+    "max": 7
+   },
+   {
+    "name": "Max Health",
+    "max": 7
+   },
+   {
+    "name": "Health Regen",
+    "max": 7
+   }
+  ]
+ },
  {
   "id": 31,
   "name": "Trapper",
@@ -4678,7 +4759,88 @@
    }
   ]
  },
- null,
+ {
+  "id": 37,
+  "name": "",
+  "upgradeMessage": "",
+  "levelRequirement": 0,
+  "upgrades": [],
+  "flags": {
+   "invisibility": false,
+   "zoomAbility": false,
+   "canClaimSquares": false,
+   "devOnly": true
+  },
+  "visibilityRateShooting": 0.23,
+  "visibilityRateMoving": 0.08,
+  "invisibilityRate": 0.03,
+  "fieldFactor": 1.0,
+  "absorbtionFactor": 1,
+  "speed": 1.0,
+  "maxHealth": 50,
+  "preAddon": null,
+  "postAddon": null,
+  "sides": 1,
+  "borderWidth": 15,
+  "barrels": [
+   {
+    "angle": 0.0,
+    "offset": 0.0,
+    "size": 95.0,
+    "width": 42.0,
+    "delay": 0.0,
+    "reload": 1.0,
+    "recoil": 1.0,
+    "isTrapezoid": false,
+    "trapezoidDirection": 0,
+    "addon": null,
+    "bullet": {
+     "type": "bullet",
+     "sizeRatio": 1.0,
+     "health": 1.0,
+     "damage": 1.0,
+     "speed": 1.0,
+     "scatterRate": 1.0,
+     "lifeLength": 1,
+     "absorbtionFactor": 1.0
+    }
+   }
+  ],
+  "stats": [
+   {
+    "name": "Movement Speed",
+    "max": 7
+   },
+   {
+    "name": "Reload",
+    "max": 7
+   },
+   {
+    "name": "Bullet Damage",
+    "max": 7
+   },
+   {
+    "name": "Bullet Penetration",
+    "max": 7
+   },
+   {
+    "name": "Bullet Speed",
+    "max": 7
+   },
+   {
+    "name": "Body Damage",
+    "max": 7
+   },
+   {
+    "name": "Max Health",
+    "max": 7
+   },
+   {
+    "name": "Health Regen",
+    "max": 7
+   }
+  ]
+ },
  {
   "id": 38,
   "name": "Landmine",
@@ -9799,7 +9961,7 @@
     "forceFire": true
    },
    {
-    "angle": 4.084070,
+    "angle": 4.08407,
     "offset": 0.0,
     "size": 100,
     "width": 34,
