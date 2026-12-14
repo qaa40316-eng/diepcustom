@@ -389,39 +389,54 @@ if (typeof CUSTOM_ADDONS !== "undefined") {
     };
 }
 
-// Decade turret icon: "decadeturret" postAddon (playable Sandbox Decade)
-// likewise has no WASM builtin id. Draw the same central Triple Shot
-// turret as the server DecadeTurretAddon / boss: grey socket plus
-// 3 barrels at -22.5deg / 0 / +22.5deg, slightly overlapping, above
-// the body. Sizes are relative to the icon entity (leaderboard,
-// death screen and upgrade icons create it at different sizes, and
-// the WASM does not rescale addon children): in game the turret is
-// socket 25 / center 55x29.4 / sides 44 on a body of radius 67, so
-// scale those by entity.size / 67. Absolute sizes made the turret
-// wrong-proportioned (and seemingly stale) outside the upgrade menu.
+// Decade icon: "decadeturret" postAddon (playable Sandbox Decade)
+// likewise has no WASM builtin id. This callback only runs when the
+// WASM builds a tank from its tankdef for UI icons (leaderboard,
+// death screen, upgrade menu); in-game Decade entities come from
+// server packets (sides 10, server-built turret), so nothing here
+// changes in-game appearance or behavior for player or Boss.
+//
+// Body: the tankdef struct has no sides field (only square /
+// 16-gon flags), so icons drew a plain circle. Set the icon
+// entity itself to a decagon instead of overlaying a shape: the
+// fill/border color stays whatever the WASM assigned the icon
+// (team blue for playable, green for Boss), spawner barrels keep
+// sitting on the decagon edges at their definition angles, and
+// there is no second body/border to misalign.
 if (typeof CUSTOM_ADDONS !== "undefined") {
     CUSTOM_ADDONS.decadeturret = entity => {
         if (!(entity instanceof $Entity)) return;
+        entity.physicsData.sides = 10;
+        // Central Triple Shot turret, same proportions as in game
+        // (socket 25 / center 55 / sides 44 on a body of radius 67),
+        // scaled by entity.size / 67 because leaderboard, death
+        // screen and upgrade icons create the entity at different
+        // sizes and the WASM does not rescale addon children.
+        // Icon-only legibility tweaks vs in game: barrels narrower
+        // than the in-game 29.4 width and borders scaled with the
+        // icon, otherwise socket + 3 overlapping barrels merge
+        // into one grey blob at icon size. Center barrel stays
+        // longest and is drawn last (on top), sides shorter.
         const unit = (entity.physicsData.size || 50) / 67;
         const socket = entity.createChild(false);
         socket.defaults();
         socket.physicsData.sides = 1;
         socket.physicsData.size = 25 * unit;
         socket.styleData.color = 1; // Color.Barrel
+        socket.styleData.borderWidth = 7.5 * unit;
         socket.styleData.showsAboveParent = true;
-        // Center barrel last so it renders on top of the side barrels,
-        // matching the server-side zIndex bump in createDecadeTurret.
         for (const angle of [-Math.PI / 8, Math.PI / 8, 0]) {
             const length = (angle === 0 ? 55 : 44) * unit; // side barrels shorter
             const barrel = socket.createChild(true);
             barrel.defaults();
             barrel.physicsData.sides = 2;
             barrel.physicsData.size = length;
-            barrel.physicsData.width = 42 * 0.7 * unit;
+            barrel.physicsData.width = 20 * unit;
             barrel.positionData.angle = angle;
             barrel.positionData.x = Math.cos(angle) * (length / 2);
             barrel.positionData.y = Math.sin(angle) * (length / 2);
             barrel.styleData.color = 1; // Color.Barrel
+            barrel.styleData.borderWidth = 7.5 * unit;
             barrel.styleData.showsAboveParent = true;
         }
     };
