@@ -52,9 +52,19 @@ export default class Decade extends AbstractBoss {
         this.healthData.values.health = this.healthData.values.maxHealth = 10000;
         this.scoreReward = 100000 * this.game.arena.shapeScoreRewardMultiplier;
 
-        // Spawner size (80x36, distance 0; 60x20 rendered invisible -
-        // too narrow for its length and tip inside the 67-radius body),
-        // green minions and the
+        // Body radius 67 in definition units (same as playable
+        // Decade's baseSizeOverride), so the shared spawner definition
+        // has the same body/barrel ratio on both. AbstractBoss
+        // defaults size to 50; leaving it there made the boss's
+        // spawners protrude far more than the playable version's.
+        this.physicsData.values.size = 67;
+
+        // Spawner size 80x28.99, distance 0: decagon side length is
+        // 2*67*sin(18deg) = 41.41, and WASM trapezoid rendering
+        // widens the definition width by ~1/0.7, so 41.41*0.7 = 28.99
+        // makes the rendered lower (wide) base match one decagon
+        // edge. Tip at 80 > apothem 63.72, so spawners stay visible
+        // and minions spawn outside the body. Green minions and the
         // lvl 15/30 variant pool live in TankDefinitions[81], shared
         // with the player-playable Sandbox Decade. Boss-only deltas:
         // autonomous minions (player keeps mouse control) and the
@@ -69,12 +79,14 @@ export default class Decade extends AbstractBoss {
             this.barrels.push(new Barrel(this, def));
         });
 
-        this.scale(Math.pow(1.01, 75 - 1) * (67 / 50)); // Level 75 size, pack body size 67
+        this.scale(Math.pow(1.01, 75 - 1)); // Level 75 size: body 67 -> ~139.9, spawner tip 80 -> ~167.1
 
         // Central Triple Shot turret (shared with playable Decade);
         // barrel sizes pre-divided by scaleFactor, as AutoTurret/Barrel
-        // multiply sizes by the owner's scaleFactor again.
-        createDecadeTurret(this, 12, 1 / this.scaleFactor);
+        // multiply sizes by the owner's scaleFactor again. Socket
+        // baseSize 12*(67/50) keeps the rendered socket (~33.6) the
+        // same as before the body-radius fix above.
+        createDecadeTurret(this, 12 * (67 / 50), 1 / this.scaleFactor);
     }
 
     public tick(tick: number) {

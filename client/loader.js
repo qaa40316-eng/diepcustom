@@ -392,8 +392,8 @@ if (typeof CUSTOM_ADDONS !== "undefined") {
 // Decade turret icon: "decadeturret" postAddon (playable Sandbox Decade)
 // likewise has no WASM builtin id. Draw the same central Triple Shot
 // turret as the server DecadeTurretAddon / boss: grey socket (size 25)
-// plus 3 barrels (55x29.4) at -22.5deg / 0 / +22.5deg, slightly
-// overlapping, above the body.
+// plus 3 barrels at -22.5deg / 0 / +22.5deg, slightly overlapping,
+// above the body. Center barrel 55x29.4, side barrels shorter (44).
 if (typeof CUSTOM_ADDONS !== "undefined") {
     CUSTOM_ADDONS.decadeturret = entity => {
         if (!(entity instanceof $Entity)) return;
@@ -406,14 +406,15 @@ if (typeof CUSTOM_ADDONS !== "undefined") {
         // Center barrel last so it renders on top of the side barrels,
         // matching the server-side zIndex bump in createDecadeTurret.
         for (const angle of [-Math.PI / 8, Math.PI / 8, 0]) {
+            const length = angle === 0 ? 55 : 44; // side barrels shorter
             const barrel = socket.createChild(true);
             barrel.defaults();
             barrel.physicsData.sides = 2;
-            barrel.physicsData.size = 55;
+            barrel.physicsData.size = length;
             barrel.physicsData.width = 42 * 0.7;
             barrel.positionData.angle = angle;
-            barrel.positionData.x = Math.cos(angle) * (55 / 2);
-            barrel.positionData.y = Math.sin(angle) * (55 / 2);
+            barrel.positionData.x = Math.cos(angle) * (length / 2);
+            barrel.positionData.y = Math.sin(angle) * (length / 2);
             barrel.styleData.color = 1; // Color.Barrel
             barrel.styleData.showsAboveParent = true;
         }

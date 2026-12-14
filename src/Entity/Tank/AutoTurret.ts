@@ -56,12 +56,13 @@ export const AutoTurretDefinition: BarrelDefinition = {
  * Decade's central Triple Shot turret barrel, shared by the boss and
  * the player-playable (Sandbox) Decade so both stay in sync: barrels
  * at -22.5deg / 0 / +22.5deg (closer than Triple Shot's +/-45deg,
- * tips ~21.5 apart vs 29.4 width = slight overlap), green bullets.
- * `scale` pre-divides sizes for owners whose scaleFactor would
- * otherwise inflate the barrels (the boss, scaleFactor ~2.8).
+ * slight overlap), green bullets. Center barrel length 55, the two
+ * side barrels shorter at 44. `scale` pre-divides sizes for owners
+ * whose scaleFactor would otherwise inflate the barrels (the boss,
+ * scaleFactor ~2.09).
  */
-export const decadeTurretBarrel = (angle: number, scale: number = 1): BarrelDefinition => ({
-    angle, offset: 0, size: 55 * scale, width: (42 * 0.7) * scale, delay: 0,
+export const decadeTurretBarrel = (angle: number, scale: number = 1, length: number = 55): BarrelDefinition => ({
+    angle, offset: 0, size: length * scale, width: (42 * 0.7) * scale, delay: 0,
     reload: 1, recoil: 0.3, isTrapezoid: false, trapezoidDirection: 0, addon: null,
     bullet: { type: "bullet", health: 1, damage: 0.65, speed: 1.2, scatterRate: 1, lifeLength: 1, sizeRatio: 1, absorbtionFactor: 1, color: Color.Shiny }
 });
@@ -69,8 +70,8 @@ export const decadeTurretBarrel = (angle: number, scale: number = 1): BarrelDefi
 /** Builds Decade's triple turret on `owner` (boss or playable tank). */
 export function createDecadeTurret(owner: BarrelBase, baseSize: number = 25, barrelScale: number = 1): AutoTurret {
     const turret = new AutoTurret(owner, decadeTurretBarrel(0, barrelScale), baseSize);
-    new Barrel(turret, decadeTurretBarrel(-Math.PI / 8, barrelScale));
-    new Barrel(turret, decadeTurretBarrel(Math.PI / 8, barrelScale));
+    new Barrel(turret, decadeTurretBarrel(-Math.PI / 8, barrelScale, 44));
+    new Barrel(turret, decadeTurretBarrel(Math.PI / 8, barrelScale, 44));
     // Center barrel on top: it is created first (AutoTurret constructor),
     // so the two side barrels would otherwise render over it where the
     // three slightly-overlapping barrels cross. zIndex is assigned in
