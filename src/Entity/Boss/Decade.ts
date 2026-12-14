@@ -59,16 +59,17 @@ export default class Decade extends AbstractBoss {
         // spawners protrude far more than the playable version's.
         this.physicsData.values.size = 67;
 
-        // Spawner size 100x28.99, distance 10: decagon side length is
+        // Spawner size 100x34, distance 10: decagon side length is
         // 2*67*sin(18deg) = 41.41, and WASM trapezoid rendering
-        // widens the definition width by ~1/0.7, so 41.41*0.7 = 28.99
-        // makes the rendered lower (wide) base match one decagon
-        // edge. Length/distance push the tip to 110, protruding
-        // 46.3 past the apothem (63.72); at size 80/distance 0 the
-        // protrusion was only 16.3 after the body-radius fix and
-        // the spawners were effectively invisible behind the body
-        // border. Width stays 28.99 so the base still equals the
-        // edge; minions spawn outside the body. Green minions and the
+        // widens the definition width by ~1/0.7, so width 28.99
+        // made the rendered lower (wide) base match one decagon
+        // edge; widened to 34 per user request (rendered base
+        // ~48.6, a bit wider than one edge). Length/distance push
+        // the tip to 110, protruding 46.3 past the apothem (63.72);
+        // at size 80/distance 0 the protrusion was only 16.3 after
+        // the body-radius fix and the spawners were effectively
+        // invisible behind the body border. Minions spawn outside
+        // the body. Green minions and the
         // lvl 15/30 variant pool live in TankDefinitions[81], shared
         // with the player-playable Sandbox Decade. Boss-only deltas:
         // autonomous minions (player keeps mouse control) and the
