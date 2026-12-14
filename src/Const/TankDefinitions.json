@@ -7581,7 +7581,7 @@
   "speed": 1.0,
   "maxHealth": 50,
   "preAddon": null,
-  "postAddon": null,
+  "postAddon": "cyclonesquare",
   "sides": 1,
   "borderWidth": 15,
   "barrels": [
@@ -8837,7 +8837,7 @@
   "speed": 1.0,
   "maxHealth": 50,
   "preAddon": null,
-  "postAddon": null,
+  "postAddon": "cyclonesquare",
   "sides": 1,
   "borderWidth": 15,
   "barrels": [
