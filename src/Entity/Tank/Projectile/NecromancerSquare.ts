@@ -38,7 +38,11 @@ export default class NecromancerSquare extends Drone {
         this.ai.viewRange = 900;
 
         this.physicsData.values.sides = 4;
-        // this.physics.values.size = 55 * Math.SQRT1_2 * bulletDefinition.sizeRatio;
+        // Auto-produced squares (Resurrector preSpawn) match a claimed
+        // square's size (Square shape: 55 * sqrt(1/2)); fromShape
+        // overwrites this with the claimed shape's exact size.
+        this.physicsData.values.size = 55 * Math.SQRT1_2 * bulletDefinition.sizeRatio;
+        this.physicsData.values.width = this.physicsData.values.size;
 
         // if (shape.isShiny) this.health.values.maxHealth = this.health.values.health *= 10
         this.styleData.values.color = tank.relationsData.values.team?.teamData?.values.teamColor || Color.NecromancerSquare;
@@ -59,6 +63,7 @@ export default class NecromancerSquare extends Drone {
         const sunchip = new NecromancerSquare(barrel, tank, tankDefinition, shape.positionData.values.angle);
         sunchip.physicsData.values.sides = shape.physicsData.values.sides;
         sunchip.physicsData.values.size = shape.physicsData.values.size;
+        sunchip.physicsData.values.width = sunchip.physicsData.values.size;
         sunchip.positionData.values.x = shape.positionData.values.x;
         sunchip.positionData.values.y = shape.positionData.values.y;
         sunchip.positionData.values.angle = shape.positionData.values.angle;
