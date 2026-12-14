@@ -483,7 +483,10 @@ class CycloneSquareAddon extends Addon {
  * octagon sat vertex-forward. A regular octagon rotated 45 degrees
  * maps onto itself; the visible edge/vertex swap is the pack's
  * 22.5-degree offset. The tank definition body is a circle
- * (sides 1, baseSizeOverride 44.23 kept) and this addon draws the
+ * (sides 1, baseSizeOverride 39.81 = pack 44.23 shrunk 0.9x per
+ * user request; barrel size is level-scaled only, so barrels stay
+ * the same absolute size while body + octagon shrink) and this
+ * addon draws the
  * octagon over it at relative angle +22.5 degrees, instant-following
  * the aim like barrels (no absoluteRotation lag, same as the
  * Cyclone square). Circumradius = body size / cos(22.5deg) so the

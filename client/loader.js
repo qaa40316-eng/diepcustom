@@ -414,7 +414,11 @@ if (typeof CUSTOM_ADDONS !== "undefined") {
 // Draw the octagon over the icon body at the pack body angle
 // (22.5 degrees, edge/vertex swapped vs vertex-forward), absolute
 // icon size: circumradius 50 / cos(22.5deg) = 54.1 so the apothem
-// equals the icon body radius 50 and covers the circle. Color
+// equals the icon body radius 50 and covers the circle. The 0.9x
+// in-game body shrink (baseSizeOverride 44.23 -> 39.81) syncs to
+// icons automatically: icon body is normalized to 50 while
+// writeTankDef scales icon barrels by 50 / baseSizeOverride, so
+// barrels grow relative to the octagon exactly as in game. Color
 // follows the icon entity (team color), barrels come from the
 // tankdef struct as before.
 if (typeof CUSTOM_ADDONS !== "undefined") {
