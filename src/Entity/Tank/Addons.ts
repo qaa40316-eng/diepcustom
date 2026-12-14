@@ -477,8 +477,8 @@ class CycloneSquareAddon extends Addon {
     }
 }
 
-/** Rotated octagon body (Automator / Resurrector, the Factory /
- * Necromancer 60-level upgrades): the pack body is sides 8 with
+/** Rotated octagon body (Automator / Resurrector / Battalion, the
+ * Factory / Necromancer / Overlord 60-level upgrades): the pack body is sides 8 with
  * angle 0.3927 (22.5 degrees), which the conversion dropped, so the
  * octagon sat vertex-forward. A regular octagon rotated 45 degrees
  * maps onto itself; the visible edge/vertex swap is the pack's

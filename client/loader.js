@@ -408,7 +408,7 @@ if (typeof CUSTOM_ADDONS !== "undefined") {
     };
 }
 
-// Automator / Resurrector icon: "rotatedoctagon" postAddon has no
+// Automator / Resurrector / Battalion icon: "rotatedoctagon" postAddon has no
 // WASM builtin id. The tankdef struct has no sides field for an
 // octagon (only square / 16-gon flags), so icons drew a circle.
 // Draw the octagon over the icon body at the pack body angle

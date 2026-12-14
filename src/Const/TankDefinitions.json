@@ -7875,8 +7875,8 @@
   "speed": 1.0,
   "maxHealth": 50,
   "preAddon": null,
-  "postAddon": null,
-  "sides": 8,
+  "postAddon": "rotatedoctagon",
+  "sides": 1,
   "borderWidth": 15,
   "barrels": [
    {
