@@ -390,18 +390,18 @@ if (typeof CUSTOM_ADDONS !== "undefined") {
 }
 
 // Cyclone icon: "cyclonesquare" postAddon has no WASM builtin id.
-// Draw the center grey square from Cyclone.svg (side 28.2 on body
-// radius 50, circumradius ~19.9, absolute icon size like the
-// decadeturret addon) above the body; barrel comes from the
-// tankdef struct as before.
+// Draw the center grey square from Cyclone.svg shrunk to 0.8x
+// (circumradius ~15.9, absolute icon size like the decadeturret
+// addon) above the body, rotated +45 degrees from flat-edge;
+// barrel comes from the tankdef struct as before.
 if (typeof CUSTOM_ADDONS !== "undefined") {
     CUSTOM_ADDONS.cyclonesquare = entity => {
         if (!(entity instanceof $Entity)) return;
         const square = entity.createChild(false);
         square.defaults();
         square.physicsData.sides = 4;
-        square.physicsData.size = 19.9;
-        square.positionData.angle = Math.PI / 4;
+        square.physicsData.size = 15.9;
+        square.positionData.angle = Math.PI / 2;
         square.styleData.color = 1; // Color.Barrel (grey)
         square.styleData.borderWidth = 7.5;
         square.styleData.showsAboveParent = true;

@@ -443,10 +443,11 @@ class BlenderAddon extends Addon {
 class CycloneSquareAddon extends Addon {
     public constructor(owner: BarrelBase) {
         super(owner);
-        // Cyclone.svg: center grey square side 28.2 on body radius 50
-        // (circumradius ~19.9). GuardObject multiplies scale by
-        // SQRT1_2, so 0.564 gives size = owner * 0.399.
-        const square = this.createGuard(4, 0.564, 0, 0);
+        // Cyclone.svg center grey square side 28.2 on body radius 50,
+        // shrunk to 0.8x per user tweak (circumradius ~15.9).
+        // GuardObject multiplies scale by SQRT1_2, so 0.4512 gives
+        // size = owner * 0.319.
+        const square = this.createGuard(4, 0.4512, 0, 0);
         square.styleData.values.color = Color.Barrel; // grey
         square.styleData.values.flags |= StyleFlags.showsAboveParent;
         const ownerRef = owner;
@@ -454,7 +455,8 @@ class CycloneSquareAddon extends Addon {
             square.reloadTime = ownerRef.reloadTime;
             // Follow the barrel aim exactly (absoluteRotation is set by
             // GuardObject, so this angle is world-space like the tank's).
-            square.positionData.angle = ownerRef.positionData.values.angle + Math.PI / 4;
+            // +45 degrees from the original flat-edge orientation.
+            square.positionData.angle = ownerRef.positionData.values.angle + Math.PI / 2;
         };
     }
 }
