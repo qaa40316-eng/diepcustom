@@ -407,40 +407,62 @@ if (typeof CUSTOM_ADDONS !== "undefined") {
     CUSTOM_ADDONS.decadeturret = entity => {
         if (!(entity instanceof $Entity)) return;
         entity.physicsData.sides = 10;
-        // Central Triple Shot turret, same proportions as in game
-        // (socket 25 / center 55 / sides 44 / width 29.4).
-        // Do NOT divide by the in-game body radius 67 here: the
-        // icon entity the WASM hands this callback is not radius
-        // 67 (measured from the death-screen screenshot, socket
-        // and barrel tips rendered at ~65% of the intended
-        // proportion, i.e. entity.size / 67 shrank the turret a
-        // second time on top of the icon's own scaling, leaving
-        // a tiny grey blob). Scaling by entity.size / 50 keeps
-        // the turret at full in-game size relative to the icon
-        // body (radius 50 in tankdef units, like the config.js
-        // auto2 addon socket 25 / barrel 55), so all 3 barrels
-        // stay clearly readable. Center barrel stays longest
-        // and is drawn last (on top), sides shorter.
-        const unit = (entity.physicsData.size || 50) / 50;
+        // Use the upgrade-menu icon's absolute sizes in every
+        // context, exactly like the config.js auto2 addon
+        // (socket 25 / barrel 55, no entity.size scaling).
+        // The upgrade icon entity is size 50, but the
+        // leaderboard/death-screen icon entities are smaller
+        // (~37.5): anything scaled by entity.size (turret via
+        // unit, spawner barrels via the tankdef struct, which
+        // the WASM scales by entity.size / 50 when building
+        // the icon) shrank a second time there while the body
+        // is normalized to radius 50, leaving tiny spawner
+        // tips and a turret blob. Absolute addon children are
+        // not rescaled, so all three icons now match the
+        // upgrade icon. Spawners are drawn here for the same
+        // reason; writeTankDef zeroes Decade's struct barrels
+        // so the scaled-down copies don't show underneath.
+        // Spawner size/width are the definition values scaled
+        // to the icon body (110 / 34 on body 67 -> 82.1 / 25.4
+        // on body 50), on the decagon edges.
+        for (let i = 0; i < 5; i++) {
+            const angle = Math.PI / 10 + i * Math.PI * 2 / 5;
+            const spawner = entity.createChild(true);
+            spawner.defaults();
+            spawner.physicsData.sides = 2;
+            spawner.physicsData.isTrapezoid = true;
+            spawner.physicsData.size = 82.1;
+            spawner.physicsData.width = 25.4;
+            spawner.positionData.angle = angle;
+            spawner.positionData.x = Math.cos(angle) * 41.05;
+            spawner.positionData.y = Math.sin(angle) * 41.05;
+            spawner.styleData.color = 1; // Color.Barrel
+            spawner.styleData.borderWidth = 7.5;
+            spawner.styleData.showsAboveParent = false;
+        }
+        // Central Triple Shot turret, absolute upgrade-icon
+        // sizes (socket 25 / center 55 / sides 44 / width
+        // 29.4). Center barrel stays longest and is drawn
+        // last (on top), sides shorter.
         const socket = entity.createChild(false);
         socket.defaults();
         socket.physicsData.sides = 1;
-        socket.physicsData.size = 25 * unit;
+        socket.physicsData.size = 25;
         socket.styleData.color = 1; // Color.Barrel
-        socket.styleData.borderWidth = 7.5 * unit;
+        socket.styleData.borderWidth = 7.5;
         socket.styleData.showsAboveParent = true;
         for (const angle of [-Math.PI / 8, Math.PI / 8, 0]) {
-            const length = (angle === 0 ? 55 : 44) * unit; // side barrels shorter
+            const length = angle === 0 ? 55 : 44; // side barrels shorter
             const barrel = socket.createChild(true);
             barrel.defaults();
             barrel.physicsData.sides = 2;
             barrel.physicsData.size = length;
-            barrel.physicsData.width = 29.4 * unit;
+            barrel.physicsData.width = 29.4;
             barrel.positionData.angle = angle;
             barrel.positionData.x = Math.cos(angle) * (length / 2);
             barrel.positionData.y = Math.sin(angle) * (length / 2);
             barrel.styleData.color = 1; // Color.Barrel
-            barrel.styleData.borderWidth = 7.5 * unit;
+            barrel.styleData.borderWidth = 7.5;
             barrel.styleData.showsAboveParent = true;
         }
     };
@@ -644,17 +666,18 @@ Module.loadTankDefinitions = () => {
         // size/width/offset by 50/baseSizeOverride and fold distance
         // into size, so icon proportions match the in-game tank
         // instead of looking like an outdated definition.
-        // Decade exception: applying 50/67 to its spawners left
-        // only tiny grey tips poking past the decagon edges on
-        // the leaderboard/death-screen icon (user screenshot),
-        // far less protrusion than in game (tip 110 vs apothem
-        // 63.7 on body 67). Keep Decade's spawner barrels at
-        // full definition size/width in the icon struct so they
-        // clearly protrude from the edges like in game. This is
-        // icon-only: the struct is never used for in-game
-        // entities, so player/Boss Decade are untouched.
+        // Decade exception: its spawners are drawn by the
+        // decadeturret addon callback at absolute upgrade-icon
+        // sizes (see above), because struct barrels get scaled
+        // by the icon entity's size / 50 when the WASM builds
+        // the icon, and leaderboard/death-screen icon entities
+        // are smaller than the upgrade icon's 50, shrinking
+        // the spawners to tiny tips. Zero the struct barrels
+        // so only the addon-drawn spawners show. Icon-only:
+        // the struct is never used for in-game entities, so
+        // player/Boss Decade are untouched.
         const iconScale = tank.postAddon === "decadeturret"
-            ? 1
+            ? 0
             : 50 / (tank.baseSizeOverride || 50);
         const barrels = tank.barrels ? tank.barrels.map(barrel => { // barrel fields
             return [
