@@ -69,6 +69,8 @@ export default class Minion extends Drone implements BarrelBase {
     public variantTankId: number | null = null;
     /** Decade Smasher variant: rams its target instead of orbiting it. */
     private isSmasherVariant = false;
+    /** Tier body radius for variant minions (0 = factory minion). */
+    private variantBodySize = 0;
 
     /** The camera entity (used as team) of the minion. */
     public cameraEntity: CameraEntity;
@@ -119,9 +121,9 @@ export default class Minion extends Drone implements BarrelBase {
             this.reloadTime = 11;
             const level = variant.levelRequirement || 15;
             // Tier size, deliberately NOT the real-tank growth formula
-            // (50*1.01^(lvl-1) = 57.5 at 15 vs 66.8 at 30): that 16%
-            // diameter gap was invisible in game and every minion read
-            // as 30-level size (user report 2026-12-14). Keep the
+            // (50*1.01^(lvl-1) = 57.5 at 15 vs 66.8 at 30): the user
+            // reported every minion fixed at 30-level size in game
+            // (2026-12-14). Keep the
             // 30-level classes at their true 66.8 and shrink the
             // 15-level classes to 45 (scaleFactor 0.9), a ~1.48x
             // diameter gap that is obvious at a glance. Barrels and
@@ -133,7 +135,11 @@ export default class Minion extends Drone implements BarrelBase {
             // dirty flags mark size/health for the update packet
             // (same lesson as the AC name/color sync bugs).
             const isThirty = level >= 30;
-            this.physicsData.size = isThirty ? 50 * Math.pow(1.01, 29) : 45;
+            this.variantBodySize = isThirty ? 50 * Math.pow(1.01, 29) : 45;
+            this.physicsData.size = this.variantBodySize;
+            // Match TankBody, which always sends width = size * widthRatio;
+            // the Bullet constructor leaves width at 0, unlike a real tank.
+            this.physicsData.width = this.variantBodySize;
             this.scaleFactor = this.physicsData.values.size / 50;
             this.healthData.maxHealth = isThirty
                 ? variant.maxHealth + 2 * (level - 1)
@@ -190,6 +196,14 @@ export default class Minion extends Drone implements BarrelBase {
 
     /** This allows for factory to hook in before the entity moves. */
     protected tickMixin(tick: number) {
+        // Re-assert the tier size every tick. The setters no-op when the
+        // value is unchanged (no packet spam), but if anything ever
+        // resets size/width after creation, the dirty flag makes the
+        // next update packet carry the correction to the client.
+        if (this.variantBodySize > 0 && !this.deletionAnimation) {
+            this.physicsData.size = this.variantBodySize;
+            this.physicsData.width = this.variantBodySize;
+        }
         this.reloadTime = this.variantTankId !== null ? 11 : this.tank.reloadTime;
 
         const usingAI = !this.canControlDrones || !this.tank.inputs.attemptingShot() && !this.tank.inputs.attemptingRepel();
