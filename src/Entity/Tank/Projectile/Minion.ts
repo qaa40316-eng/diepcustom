@@ -101,9 +101,8 @@ export default class Minion extends Drone implements BarrelBase {
         if (variant) {
             // Decade minion: a real lvl 15/30 tank class (Twin/Sniper/Machine
             // Gun/Flank Guard at 15, Tri-Angle/Destroyer/Overseer/Smasher at
-            // 30), green, autonomous AI. Body size/health/body-damage follow
-            // a real tank of that level (TankBody: size 50*1.01^(lvl-1),
-            // maxHealth + 2*(lvl-1)), NOT the factory-minion bullet fields:
+            // 30), green, autonomous AI. Body size is set by tier below,
+            // NOT the factory-minion bullet fields:
             // the spawner bullet's compensated health/damage would otherwise
             // give ~13 HP and ~29 body damage. Bullet health keeps a mild
             // x1.5 for the missing stat points; bullet damage is set
@@ -119,10 +118,27 @@ export default class Minion extends Drone implements BarrelBase {
             this.ai.viewRange = 1400;
             this.reloadTime = 11;
             const level = variant.levelRequirement || 15;
-            this.physicsData.values.size = 50 * Math.pow(1.01, level - 1);
+            // Tier size, deliberately NOT the real-tank growth formula
+            // (50*1.01^(lvl-1) = 57.5 at 15 vs 66.8 at 30): that 16%
+            // diameter gap was invisible in game and every minion read
+            // as 30-level size (user report 2026-12-14). Keep the
+            // 30-level classes at their true 66.8 and shrink the
+            // 15-level classes to 45 (scaleFactor 0.9), a ~1.48x
+            // diameter gap that is obvious at a glance. Barrels and
+            // the Smasher guard are built after this from scaleFactor /
+            // owner size, so they shrink proportionally; bullet size
+            // follows barrel width the same way. HP follows the tier:
+            // 15-level 60 (was 78), 30-level 108 (unchanged).
+            // Use the physics/health setters, not values.*, so the
+            // dirty flags mark size/health for the update packet
+            // (same lesson as the AC name/color sync bugs).
+            const isThirty = level >= 30;
+            this.physicsData.size = isThirty ? 50 * Math.pow(1.01, 29) : 45;
             this.scaleFactor = this.physicsData.values.size / 50;
-            this.healthData.values.health = this.healthData.values.maxHealth =
-                variant.maxHealth + 2 * (level - 1);
+            this.healthData.maxHealth = isThirty
+                ? variant.maxHealth + 2 * (level - 1)
+                : 60;
+            this.healthData.health = this.healthData.values.maxHealth;
             this.damagePerTick = variant.name === "Smasher" ? 12 : 8;
             const variantDamage: Record<string, number[]> = {
                 "Destroyer": [6],
