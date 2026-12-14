@@ -391,27 +391,33 @@ if (typeof CUSTOM_ADDONS !== "undefined") {
 
 // Decade turret icon: "decadeturret" postAddon (playable Sandbox Decade)
 // likewise has no WASM builtin id. Draw the same central Triple Shot
-// turret as the server DecadeTurretAddon / boss: grey socket (size 25)
-// plus 3 barrels at -22.5deg / 0 / +22.5deg, slightly overlapping,
-// above the body. Center barrel 55x29.4, side barrels shorter (44).
+// turret as the server DecadeTurretAddon / boss: grey socket plus
+// 3 barrels at -22.5deg / 0 / +22.5deg, slightly overlapping, above
+// the body. Sizes are relative to the icon entity (leaderboard,
+// death screen and upgrade icons create it at different sizes, and
+// the WASM does not rescale addon children): in game the turret is
+// socket 25 / center 55x29.4 / sides 44 on a body of radius 67, so
+// scale those by entity.size / 67. Absolute sizes made the turret
+// wrong-proportioned (and seemingly stale) outside the upgrade menu.
 if (typeof CUSTOM_ADDONS !== "undefined") {
     CUSTOM_ADDONS.decadeturret = entity => {
         if (!(entity instanceof $Entity)) return;
+        const unit = (entity.physicsData.size || 50) / 67;
         const socket = entity.createChild(false);
         socket.defaults();
         socket.physicsData.sides = 1;
-        socket.physicsData.size = 25;
+        socket.physicsData.size = 25 * unit;
         socket.styleData.color = 1; // Color.Barrel
         socket.styleData.showsAboveParent = true;
         // Center barrel last so it renders on top of the side barrels,
         // matching the server-side zIndex bump in createDecadeTurret.
         for (const angle of [-Math.PI / 8, Math.PI / 8, 0]) {
-            const length = angle === 0 ? 55 : 44; // side barrels shorter
+            const length = (angle === 0 ? 55 : 44) * unit; // side barrels shorter
             const barrel = socket.createChild(true);
             barrel.defaults();
             barrel.physicsData.sides = 2;
             barrel.physicsData.size = length;
-            barrel.physicsData.width = 42 * 0.7;
+            barrel.physicsData.width = 42 * 0.7 * unit;
             barrel.positionData.angle = angle;
             barrel.positionData.x = Math.cos(angle) * (length / 2);
             barrel.positionData.y = Math.sin(angle) * (length / 2);
@@ -612,14 +618,22 @@ Module.getCommand = cmdIdPtr => COMMANDS_LOOKUP[$(cmdIdPtr).cstr] || 0;
 Module.loadTankDefinitions = () => {
     const writeTankDef = (ptr, tank) => {
         // Please note that this is not the full tank/barrel struct but just the portion needed for the client to function properly
+        // The struct has no baseSizeOverride/distance fields: WASM icons
+        // (leaderboard, death screen, upgrade menu) draw the body at
+        // radius 50 and barrels from the center. For tanks whose real
+        // body differs (Decade 67, Automator etc. 44.23), scale barrel
+        // size/width/offset by 50/baseSizeOverride and fold distance
+        // into size, so icon proportions match the in-game tank
+        // instead of looking like an outdated definition.
+        const iconScale = 50 / (tank.baseSizeOverride || 50);
         const barrels = tank.barrels ? tank.barrels.map(barrel => { // barrel fields
             return [
                 { offset: 0, type: "f32", value: barrel.angle },
                 { offset: 4, type: "f32", value: barrel.delay },
-                { offset: 8, type: "f32", value: barrel.size },
-                { offset: 12, type: "f32", value: barrel.offset },
+                { offset: 8, type: "f32", value: (barrel.size + (barrel.distance || 0)) * iconScale },
+                { offset: 12, type: "f32", value: barrel.offset * iconScale },
                 { offset: 16, type: "u8", value: Number(barrel.isTrapezoid) },
-                { offset: 24, type: "f32", value: barrel.width / 42 },
+                { offset: 24, type: "f32", value: barrel.width * iconScale / 42 },
                 { offset: 56, type: "f32", value: barrel.bullet.sizeRatio },
                 { offset: 60, type: "f32", value: barrel.trapezoidDirection },
                 { offset: 64, type: "f32", value: barrel.reload },

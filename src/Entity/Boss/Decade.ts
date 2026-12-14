@@ -86,12 +86,16 @@ export default class Decade extends AbstractBoss {
 
         this.scale(Math.pow(1.01, 75 - 1)); // Level 75 size: body 67 -> ~139.9, spawner tip 100 -> ~208.9
 
-        // Central Triple Shot turret (shared with playable Decade);
-        // barrel sizes pre-divided by scaleFactor, as AutoTurret/Barrel
-        // multiply sizes by the owner's scaleFactor again. Socket
-        // baseSize 12*(67/50) keeps the rendered socket (~33.6) the
-        // same as before the body-radius fix above.
-        createDecadeTurret(this, 12 * (67 / 50), 1 / this.scaleFactor);
+        // Central Triple Shot turret, identical definition to the
+        // player-playable Decade (socket 25, center 55, sides 44 in
+        // definition units): AutoTurret/Barrel multiply by the
+        // owner's scaleFactor, so on the boss (scaleFactor ~2.09,
+        // body ~139.9) it renders socket ~52.2 / center ~114.9 /
+        // sides ~91.9 -- the same size relative to the body as the
+        // playable version at any level. Pre-dividing by scaleFactor
+        // made it render at the level-1 absolute size (55) and look
+        // far too small on the boss body.
+        createDecadeTurret(this);
     }
 
     public tick(tick: number) {
