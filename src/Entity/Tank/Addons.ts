@@ -460,8 +460,19 @@ class CycloneSquareAddon extends Addon {
         // frame as the barrel, exactly like barrels themselves.
         square.positionData.values.flags &= ~PositionFlags.absoluteRotation;
         const ownerRef = owner;
+        // Follow the body's opacity: invisibility (Ambusher) only changes
+        // TankBody.styleData.opacity, and this square is a separate child
+        // entity (showsAboveParent), so the client does not fade it with
+        // the body - it stayed fully visible while the tank was invisible.
+        // Sync every tick via the setter so the change is marked dirty and
+        // sent in update packets; Camera also stops sending the square to
+        // other players once its opacity reaches 0, like the body.
+        // Cyclone/Tenk bodies stay at opacity 1, so they are unaffected.
+        square.styleData.values.opacity = ownerRef.styleData.values.opacity;
         square.tick = () => {
             square.reloadTime = ownerRef.reloadTime;
+            if (!square.deletionAnimation)
+                square.styleData.opacity = ownerRef.styleData.values.opacity;
         };
     }
 }
