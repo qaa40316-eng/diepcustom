@@ -48,7 +48,7 @@ export default class SandboxArena extends ArenaEntity {
     /** Limits shape count to floor(12.5 * player count) */
     protected shapes: ShapeManager = new SandboxShapeManager(this);
 
-    /** AI bot players (max 8), adjustable from the in-game panel. */
+    /** AI bot players (max 9), adjustable from the in-game panel. */
     private bots: SandboxBots;
 
     public setBotCount(count: number): number {
@@ -81,7 +81,7 @@ export default class SandboxArena extends ArenaEntity {
     }
 
     public tick(tick: number) {
-        // Arena grows with bots too, so 8 max-level bots are not crammed
+        // Arena grows with bots too, so 9 max-level bots are not crammed
         // into the single-player sandbox.
         this.setSandboxArenaSize(this.game.clients.size + this.getBotCount());
         this.bots.tick(tick);

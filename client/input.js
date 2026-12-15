@@ -186,7 +186,7 @@ window.setupInput = () => {
     };
 
     // Sandbox AI bot panel (markup/CSS in index.html): slider sets the
-    // bot count 0-8 via the render-state socket; the server clamps and
+    // bot count 0-9 via the render-state socket; the server clamps and
     // ignores it outside Sandbox, and streams the real count back as
     // window.__botCount (loader.js) so the panel stays in sync.
     const botMenu = document.getElementById("botMenu");
@@ -194,7 +194,7 @@ window.setupInput = () => {
     const botMenuSlider = document.getElementById("botMenuSlider");
     let botSliderDragging = false;
     const sendBotCount = value => {
-        const next = Math.max(0, Math.min(8, Math.round(value)));
+        const next = Math.max(0, Math.min(9, Math.round(value)));
         botMenuCount.textContent = String(next);
         if (next === window.__botCount) return;
         if (window.__renderStateSocket?.readyState === WebSocket.OPEN) {

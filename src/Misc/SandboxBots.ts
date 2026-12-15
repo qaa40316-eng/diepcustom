@@ -26,7 +26,7 @@ import { EntityTags, InputFlags, Stat, StatCount } from "../Const/Enums";
 import { maxPlayerLevel } from "../config";
 
 /**
- * Sandbox AI bot players (max 8, count adjustable from the in-game panel).
+ * Sandbox AI bot players (max 9, count adjustable from the in-game panel).
  *
  * A bot is a plain TankBody driven by its own Inputs, with a bare
  * CameraEntity holding its level/stats. It is deliberately NOT a Client:
@@ -41,7 +41,7 @@ import { maxPlayerLevel } from "../config";
  * with a new random tank.
  */
 
-export const MAX_SANDBOX_BOTS = 8;
+export const MAX_SANDBOX_BOTS = 9;
 /** How far a bot notices players / bosses / shapes. */
 const VIEW_RANGE = 1700;
 
@@ -163,7 +163,7 @@ export default class SandboxBots {
         this.pendingCount = null;
         while (this.bots.length < wanted) {
             const slot: BotSlot = {
-                name: `AI機器人${this.bots.length + 1}`,
+                name: `BOT ${this.bots.length + 1}`,
                 camera: null,
                 tank: null,
                 inputs: new Inputs(),
