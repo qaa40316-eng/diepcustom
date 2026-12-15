@@ -24,7 +24,7 @@ import Bullet from "../Entity/Tank/Projectile/Bullet";
 import { CameraEntity } from "../Native/Camera";
 import { Entity } from "../Native/Entity";
 import TankDefinitions from "../Const/TankDefinitions";
-import { Color, EntityTags, InputFlags, Stat, StatCount } from "../Const/Enums";
+import { Color, EntityTags, InputFlags, Stat, StatCount, StyleFlags } from "../Const/Enums";
 import { TeamEntity } from "../Entity/Misc/TeamEntity";
 import TeamBase from "../Entity/Misc/TeamBase";
 import type Client from "../Client";
@@ -174,8 +174,30 @@ export default class SandboxBots {
     private pendingClear: { nextMode: SandboxPracticeMode, reason: "switch" | "tag" } | null = null;
     private clearing: { untilTick: number, nextMode: SandboxPracticeMode, reason: "switch" | "tag" } | null = null;
     private closers: ArenaCloser[] = [];
-    /** Human tanks protected during a sweep, with their pre-sweep state. */
-    private protectedHumans: { tank: TankBody, wasInvulnerable: boolean, wasACForm: boolean }[] = [];
+    /**
+     * Humans present for a sweep, with their pre-sweep state. A
+     * mode-switch sweep protects them (teleported + healed at the
+     * restart); a decided-Tag sweep clears them too — godmode and
+     * Arena Closer form included — and they respawn fresh in the new
+     * round with tank/level/stats and their godmode setting restored
+     * from this snapshot.
+     */
+    private clearHumans: {
+        client: Client,
+        tank: TankBody,
+        wasInvulnerable: boolean,
+        wasACForm: boolean,
+        name: string,
+        tankId: TankBody["currentTank"],
+        level: number,
+        score: number,
+        scoreReward: number,
+        arenaCloserScore: number,
+        statsAvailable: number,
+        statLevels: number[],
+        levelbarProgress: number,
+        levelbarMax: number,
+    }[] = [];
     /** Tag round has had both teams populated; emptying one decides it. */
     private tagRoundLive = false;
 
@@ -628,6 +650,58 @@ export default class SandboxBots {
         }
     }
 
+    /**
+     * Snapshot a human for the sweep (once per client; later calls
+     * only retarget the record at a respawned tank). For a Tag clear
+     * the player is cleared like everyone else: Arena Closer form is
+     * exited first (restoring the real tank/level and the pre-form
+     * godmode setting, which is what gets snapshotted), then
+     * invulnerability — godmode included — and spawn protection are
+     * stripped so the closers can actually kill them. The godmode
+     * setting is restored on the fresh respawn in finishClear.
+     */
+    private recordClearHuman(client: Client, tank: TankBody, reason: "switch" | "tag") {
+        const existing = this.clearHumans.find(p => p.client === client);
+        if (existing) {
+            existing.tank = tank;
+            if (reason === "tag") this.stripHumanProtection(tank);
+            return existing;
+        }
+        const wasACForm = tank.arenaCloserForm;
+        if (reason === "tag" && tank.arenaCloserForm) tank.toggleArenaCloserForm();
+        const camera = client.camera;
+        const record = {
+            client,
+            tank,
+            wasInvulnerable: tank.isInvulnerable,
+            wasACForm,
+            name: tank.nameData.values.name,
+            tankId: tank.currentTank,
+            level: camera?.cameraData.values.level ?? 1,
+            score: camera?.cameraData.values.score ?? 0,
+            scoreReward: tank.scoreReward,
+            arenaCloserScore: tank.arenaCloserScore,
+            statsAvailable: camera?.cameraData.values.statsAvailable ?? 0,
+            statLevels: Array.from(camera?.cameraData.values.statLevels.values ?? []),
+            levelbarProgress: camera?.cameraData.values.levelbarProgress ?? 0,
+            levelbarMax: camera?.cameraData.values.levelbarMax ?? 0,
+        };
+        this.clearHumans.push(record);
+        if (reason === "tag") this.stripHumanProtection(tank);
+        return record;
+    }
+
+    /** Make a human killable by the sweep, whatever they toggle. */
+    private stripHumanProtection(tank: TankBody) {
+        if (tank.arenaCloserForm) tank.toggleArenaCloserForm();
+        tank.setInvulnerability(false);
+        // Spawn protection (flashing) also zeroes damage taken.
+        if (tank.styleData.values.flags & StyleFlags.isFlashing) {
+            tank.styleData.flags &= ~StyleFlags.isFlashing;
+        }
+        tank.damageReduction = 1.0;
+    }
+
     /** Begin the Arena Closer sweep (announcement + yellow closers). */
     private startClear(tick: number, nextMode: SandboxPracticeMode, reason: "switch" | "tag") {
         this.clearing = { untilTick: tick + CLEAR_TICKS, nextMode, reason };
@@ -637,19 +711,17 @@ export default class SandboxBots {
                 : "Arena Closer 進場清場，練習模式重新開始",
             0xFFE869, 4000, "sandbox_ac_clear");
 
-        // Humans are protected during the sweep (godmode / AC form
-        // state is restored at the restart); bots are fair game and
-        // do not respawn until the fresh round.
-        this.protectedHumans = [];
+        // Mode-switch sweep: humans are protected (godmode / AC form
+        // state is restored at the restart). Tag sweep: humans are
+        // cleared too, godmode and AC form included (see
+        // recordClearHuman). Bots are fair game either way and do
+        // not respawn until the fresh round.
+        this.clearHumans = [];
         for (const client of this.game.clients) {
             const tank = client.camera?.cameraData.values.player;
             if (!Entity.exists(tank) || !TankBody.isTank(tank) || tank.deletionAnimation) continue;
-            this.protectedHumans.push({
-                tank,
-                wasInvulnerable: tank.isInvulnerable,
-                wasACForm: tank.arenaCloserForm,
-            });
-            if (!tank.arenaCloserForm) tank.setInvulnerability(true);
+            this.recordClearHuman(client, tank, reason);
+            if (reason === "switch" && !tank.arenaCloserForm) tank.setInvulnerability(true);
         }
         for (const bot of this.bots) {
             bot.inputs.flags = 0;
@@ -695,11 +767,23 @@ export default class SandboxBots {
         return n ? { x: x / n, y: y / n } : { x: 0, y: 0 };
     }
 
-    /** Sweep: closers hunt bots (then humans for show), bots stay put. */
+    /**
+     * Sweep: closers hunt bots (then humans for show), bots stay put.
+     * Tag sweep: humans are hunted on equal footing and kept killable
+     * every tick, so toggling godmode / AC form or respawning mid-
+     * sweep does not dodge the clear.
+     */
     private tickClearing(tick: number) {
         for (const bot of this.bots) {
             bot.inputs.flags = 0;
             bot.inputs.movement.set({ x: 0, y: 0 });
+        }
+        if (this.clearing?.reason === "tag") {
+            for (const client of this.game.clients) {
+                const tank = client.camera?.cameraData.values.player;
+                if (!Entity.exists(tank) || !TankBody.isTank(tank) || tank.deletionAnimation) continue;
+                this.recordClearHuman(client, tank, "tag");
+            }
         }
         this.enforceTeams();
 
@@ -720,7 +804,10 @@ export default class SandboxBots {
                 if (dist < bestDist) { bestDist = dist; target = tank.positionData.values; }
             };
             for (const bot of this.bots) consider(bot.tank);
-            if (!target) {
+            // Tag: nearest participant wins, humans included. Switch:
+            // humans are protected, only aimed at for show once the
+            // bots are gone.
+            if (this.clearing?.reason === "tag" || !target) {
                 for (const client of this.game.clients) {
                     consider(client.camera?.cameraData.values.player);
                 }
@@ -744,15 +831,83 @@ export default class SandboxBots {
     }
 
     /**
+     * Fresh respawn for a human cleared by a Tag sweep: a brand new
+     * tank in the new round (spawn placement / team via the normal
+     * spawnPlayer path), with the pre-sweep tank/level/stats/score
+     * and godmode setting restored from the snapshot instead of the
+     * usual death penalty (respawn level + Basic tank).
+     */
+    private respawnClearedHuman(record: (typeof this.clearHumans)[number]) {
+        const client = record.client;
+        if (!this.game.clients.has(client) || !Entity.exists(client.camera)) return;
+        client.createAndSpawnPlayer(record.name);
+        const camera = client.camera;
+        const tank = camera?.cameraData.values.player;
+        if (!camera || !TankBody.isTank(tank)) return;
+
+        camera.cameraData.level = record.level;
+        camera.cameraData.levelbarProgress = record.levelbarProgress;
+        camera.cameraData.levelbarMax = record.levelbarMax;
+        for (let i: Stat = 0; i < StatCount; ++i) {
+            camera.cameraData.statLevels[i] = record.statLevels[i] ?? 0;
+        }
+        tank.setTank(record.tankId);
+        camera.cameraData.statsAvailable = record.statsAvailable;
+        camera.cameraData.score = record.score;
+        tank.scoreData.score = record.score;
+        tank.scoreReward = record.scoreReward;
+        tank.arenaCloserScore = record.arenaCloserScore;
+        const targetSize = tank.baseSize * Math.pow(1.01, record.level - 1);
+        if (tank.physicsData.values.size > 0) {
+            tank.scale(targetSize / tank.physicsData.values.size);
+        }
+        camera.setFieldFactor(tank.definition.fieldFactor);
+        tank.calculateStatData();
+        tank.velocity.set({ x: 0, y: 0 });
+        tank.healthData.health = tank.healthData.values.maxHealth;
+        this.applyTeam(tank, this.practiceMode === "none"
+            ? null : this.playerTeamMap.get(client) ?? null);
+        // Godmode setting survives the clear, even though it did not
+        // protect them from it.
+        tank.setInvulnerability(record.wasInvulnerable);
+        camera.spectatee = null;
+        camera.cameraData.killedBy = "";
+    }
+
+    /**
      * End of sweep: wipe bullets/shapes/bosses/bases and bot tanks,
      * switch to the target mode, rebalance, respawn everyone fresh.
-     * Humans keep their tank/level/stats (teleported + healed); AC
-     * form is exited first so its restore logic runs, godmode is kept.
+     * Mode-switch: humans keep their tank/level/stats (teleported +
+     * healed), AC form exited first, godmode kept. Tag: humans were
+     * cleared with the field (anyone the closers did not finish is
+     * killed here) and respawn fresh from their snapshot.
      */
     private finishClear() {
-        const nextMode = (this.clearing as { nextMode: SandboxPracticeMode }).nextMode;
+        const clearing = this.clearing as { nextMode: SandboxPracticeMode, reason: "switch" | "tag" };
+        const nextMode = clearing.nextMode;
+        const reason = clearing.reason;
         this.clearing = null;
         this.tagRoundLive = false;
+
+        if (reason === "tag") {
+            // Guarantee the clear: record anyone who spawned mid-sweep,
+            // then kill every still-living human (credited to a closer)
+            // before the closers themselves are wiped.
+            for (const client of this.game.clients) {
+                const tank = client.camera?.cameraData.values.player;
+                if (!Entity.exists(tank) || !TankBody.isTank(tank) || tank.deletionAnimation) continue;
+                this.recordClearHuman(client, tank, "tag");
+            }
+            const killer = this.closers.find(ac => Entity.exists(ac));
+            for (const client of this.game.clients) {
+                const tank = client.camera?.cameraData.values.player;
+                if (!Entity.exists(tank) || !TankBody.isTank(tank) || tank.deletionAnimation
+                    || tank.healthData.values.health <= 0) continue;
+                this.stripHumanProtection(tank);
+                tank.receiveDamage(killer ?? tank, tank.healthData.values.health + 1);
+                if (!tank.deletionAnimation) tank.destroy(true);
+            }
+        }
 
         for (const ac of this.closers) {
             if (Entity.exists(ac)) ac.destroy(false);
@@ -794,28 +949,34 @@ export default class SandboxBots {
         this.arena.applyPracticeBounds?.(nextMode);
         this.ensureBases();
 
-        // Humans: exit AC form, restore godmode, teleport + full heal.
-        for (const client of this.game.clients) {
-            const tank = client.camera?.cameraData.values.player;
-            if (!Entity.exists(tank) || !TankBody.isTank(tank) || tank.deletionAnimation) continue;
-            const record = this.protectedHumans.find(p => p.tank === tank);
-            if (tank.arenaCloserForm) {
-                // Restores player tank/level/name and pre-AC godmode.
-                tank.toggleArenaCloserForm();
-            } else if (record && !record.wasInvulnerable) {
-                tank.setInvulnerability(false);
-            } else if (record?.wasInvulnerable) {
-                tank.setInvulnerability(true); // godmode kept
+        if (reason === "tag") {
+            // Cleared humans respawn fresh in the new round; anyone
+            // who was in the menu for the whole sweep stays there.
+            for (const record of this.clearHumans) this.respawnClearedHuman(record);
+        } else {
+            // Humans: exit AC form, restore godmode, teleport + full heal.
+            for (const client of this.game.clients) {
+                const tank = client.camera?.cameraData.values.player;
+                if (!Entity.exists(tank) || !TankBody.isTank(tank) || tank.deletionAnimation) continue;
+                const record = this.clearHumans.find(p => p.client === client);
+                if (tank.arenaCloserForm) {
+                    // Restores player tank/level/name and pre-AC godmode.
+                    tank.toggleArenaCloserForm();
+                } else if (record && !record.wasInvulnerable) {
+                    tank.setInvulnerability(false);
+                } else if (record?.wasInvulnerable) {
+                    tank.setInvulnerability(true); // godmode kept
+                }
+                const idx = nextMode === "none" ? null : this.playerTeamMap.get(client) ?? null;
+                const basePos = idx !== null ? this.randomBasePosition(idx) : null;
+                const pos = basePos ?? this.arena.findSpawnLocation(this.arena.width * 0.85, this.arena.height * 0.85);
+                tank.positionData.values.x = pos.x;
+                tank.positionData.values.y = pos.y;
+                tank.velocity.set({ x: 0, y: 0 });
+                tank.healthData.health = tank.healthData.values.maxHealth;
             }
-            const idx = nextMode === "none" ? null : this.playerTeamMap.get(client) ?? null;
-            const basePos = idx !== null ? this.randomBasePosition(idx) : null;
-            const pos = basePos ?? this.arena.findSpawnLocation(this.arena.width * 0.85, this.arena.height * 0.85);
-            tank.positionData.values.x = pos.x;
-            tank.positionData.values.y = pos.y;
-            tank.velocity.set({ x: 0, y: 0 });
-            tank.healthData.health = tank.healthData.values.maxHealth;
         }
-        this.protectedHumans = [];
+        this.clearHumans = [];
 
         for (const bot of this.bots) this.spawn(bot);
         this.enforceTeams();

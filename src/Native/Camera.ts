@@ -311,6 +311,11 @@ export default class ClientCamera extends CameraEntity {
                 const id = 32 * i + bitIdx;
 
                 const entity = this.game.entities.inner[id] as ObjectEntity;
+                // The grid is built in preTick; entities deleted and
+                // ids reused mid-tick (e.g. an Arena Closer clear
+                // wiping and respawning the field) can leave an id
+                // pointing at a non-physical entity (a camera).
+                if (!ObjectEntity.isObject(entity)) continue;
                 const width = entity.physicsData.values.sides === 2 ? entity.physicsData.values.size / 2 : entity.physicsData.values.size;
                 const size = entity.physicsData.values.sides === 2 ? entity.physicsData.values.width / 2 : entity.physicsData.values.size;
                         
