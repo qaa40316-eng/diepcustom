@@ -301,6 +301,57 @@
             outline: none;
           }
 
+          /* Practice mode menu: right of the bot slider, same panel. */
+          #practiceMenu {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            margin-left: 4px;
+            padding-left: 12px;
+            border-left: 4px solid rgba(0, 0, 0, 0.20);
+          }
+
+          #practiceMenuLabel {
+            color: #FFFFFF;
+            font-size: 20px;
+            font-weight: bold;
+            white-space: nowrap;
+            text-shadow:
+              -2px 0 0 rgba(0, 0, 0, 0.35), 2px 0 0 rgba(0, 0, 0, 0.35),
+              0 -2px 0 rgba(0, 0, 0, 0.35), 0 2px 0 rgba(0, 0, 0, 0.35);
+          }
+
+          .practiceModeButton {
+            height: 42px;
+            padding: 0 12px;
+            border: 5px solid #6E6E6E;
+            border-radius: 6px;
+            background: #999999;
+            box-sizing: border-box;
+            color: #FFFFFF;
+            font-family: inherit;
+            font-size: 17px;
+            font-weight: bold;
+            white-space: nowrap;
+            text-shadow:
+              -2px 0 0 rgba(0, 0, 0, 0.35), 2px 0 0 rgba(0, 0, 0, 0.35),
+              0 -2px 0 rgba(0, 0, 0, 0.35), 0 2px 0 rgba(0, 0, 0, 0.35);
+            cursor: pointer;
+          }
+
+          .practiceModeButton:hover {
+            filter: brightness(1.08);
+          }
+
+          .practiceModeButton:active {
+            filter: brightness(0.92);
+          }
+
+          .practiceModeButton.selected {
+            background: #00B2E1;
+            border-color: #0085A8;
+          }
+
           #botMenuCount {
             min-width: 36px;
             text-align: center;
@@ -348,6 +399,13 @@
             <span id="botMenuLabel">AI 機器人</span>
             <input id="botMenuSlider" type="range" min="0" max="9" step="1" value="0" aria-label="AI 機器人數量">
             <span id="botMenuCount">0</span>
+            <div id="practiceMenu" aria-label="練習模式">
+                <span id="practiceMenuLabel">練習模式</span>
+                <button class="practiceModeButton selected" data-practice-mode="none">無</button>
+                <button class="practiceModeButton" data-practice-mode="2teams">2 Teams</button>
+                <button class="practiceModeButton" data-practice-mode="4teams">4 Teams</button>
+                <button class="practiceModeButton" data-practice-mode="tag">Tag</button>
+            </div>
         </div>
         
         <!-- Third party library for dynmically modifying wasm files on the fly-->

@@ -216,6 +216,31 @@ window.setupInput = () => {
     botMenuSlider.addEventListener("pointercancel", endBotSliderDrag);
     botMenuSlider.addEventListener("input", () => sendBotCount(Number(botMenuSlider.value)));
     botMenuSlider.addEventListener("change", endBotSliderDrag);
+    // Practice mode menu (right of the slider, same panel): buttons set
+    // the mode via render-state; server streams it back as
+    // window.__practiceMode (loader.js) so selection stays in sync.
+    const practiceButtons = [...botMenu.querySelectorAll(".practiceModeButton")];
+    const syncPracticeButtons = () => {
+        const mode = window.__practiceMode || "none";
+        for (const btn of practiceButtons) {
+            btn.classList.toggle("selected", btn.dataset.practiceMode === mode);
+        }
+    };
+    for (const btn of practiceButtons) {
+        // mousedown preventDefault keeps buttons unfocused, so Space
+        // afterwards cannot re-trigger them (Arena Closer toggle).
+        btn.addEventListener("mousedown", e => e.preventDefault());
+        btn.onclick = () => {
+            const mode = btn.dataset.practiceMode;
+            if (mode === window.__practiceMode) return;
+            window.__practiceMode = mode; // optimistic; server confirms
+            syncPracticeButtons();
+            if (window.__renderStateSocket?.readyState === WebSocket.OPEN) {
+                window.__renderStateSocket.send(JSON.stringify({ type: "setPracticeMode", mode }));
+            }
+            btn.blur();
+        };
+    }
     botMenuSlider.addEventListener("keydown", e => {
         // Arrow/Home/End adjust the slider natively; keep them out of
         // game movement. Any other key blurs and falls through to game.
@@ -230,6 +255,7 @@ window.setupInput = () => {
         if (!inGame && exitDialogOpen) closeExitDialog();
         const inSandbox = inGame && window.__scoreMode === "sandbox";
         botMenu.style.display = inSandbox ? "flex" : "none";
+        if (inSandbox) syncPracticeButtons();
         if (inSandbox && typeof window.__botCount === "number" && !botSliderDragging) {
             botMenuCount.textContent = String(window.__botCount);
             botMenuSlider.value = String(window.__botCount);

@@ -136,6 +136,7 @@ function startRenderStream(pairing: RenderPairing) {
                 name: body.nameData?.values?.name ?? "",
                 // Sandbox AI bot count, so the panel stays in sync.
                 botCount: typeof arenaEntity?.getBotCount === "function" ? arenaEntity.getBotCount() : null,
+                practiceMode: typeof arenaEntity?.getPracticeMode === "function" ? arenaEntity.getPracticeMode() : null,
                 scoreboard,
                 players
             }));
@@ -199,6 +200,10 @@ app.ws("/render-state", {
             // ignores it outside Sandbox).
             if (pairing?.consumed && pairing.client && data?.type === "setBotCount"
                 && typeof data.count === "number") pairing.client.setSandboxBotCount(data.count);
+            // Sandbox practice mode menu (server validates + ignores
+            // it outside Sandbox).
+            if (pairing?.consumed && pairing.client && data?.type === "setPracticeMode"
+                && typeof data.mode === "string") pairing.client.setSandboxPracticeMode(data.mode);
         } catch (e) { util.log("render-state message error: " + (e as Error)?.stack); }
     },
     close: (ws: any) => {

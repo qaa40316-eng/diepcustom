@@ -22,7 +22,10 @@ import TankBody from "../Entity/Tank/TankBody";
 import { CameraEntity } from "../Native/Camera";
 import { Entity } from "../Native/Entity";
 import TankDefinitions from "../Const/TankDefinitions";
-import { EntityTags, InputFlags, Stat, StatCount } from "../Const/Enums";
+import { Color, EntityTags, InputFlags, Stat, StatCount } from "../Const/Enums";
+import { TeamEntity } from "../Entity/Misc/TeamEntity";
+import type Client from "../Client";
+import type LivingEntity from "../Entity/Live";
 import { maxPlayerLevel } from "../config";
 
 /**
@@ -42,6 +45,12 @@ import { maxPlayerLevel } from "../config";
  */
 
 export const MAX_SANDBOX_BOTS = 9;
+
+/** Sandbox practice modes: none = free-for-all sandbox bots. */
+export type SandboxPracticeMode = "none" | "2teams" | "4teams" | "tag";
+export const SANDBOX_PRACTICE_MODES: SandboxPracticeMode[] = ["none", "2teams", "4teams", "tag"];
+/** Team colours by index: blue, red, green, purple. Tag uses the first two. */
+const PRACTICE_TEAM_COLORS = [Color.TeamBlue, Color.TeamRed, Color.TeamGreen, Color.TeamPurple];
 /** How far a bot notices players / bosses / shapes. */
 const VIEW_RANGE = 1700;
 
@@ -118,6 +127,9 @@ interface BotSlot {
     wanderUntilTick: number;
     aimWobblePhase: number;
     scanOffset: number;
+    /** Practice team index, or null in free-for-all. Kept across respawns;
+     *  Tag rewrites it to the killer's team on death. */
+    teamIndex: number | null;
 }
 
 export default class SandboxBots {
@@ -131,11 +143,141 @@ export default class SandboxBots {
      * render-state socket between ticks.
      */
     private pendingCount: number | null = null;
+    private practiceMode: SandboxPracticeMode = "none";
+    /** Pre-created practice teams (blue/red/green/purple). Sharing a
+     *  TeamEntity is what turns friendly fire off (Live.handleCollision)
+     *  and gives team colours via TeamEntity.setTeam. */
+    private practiceTeams: TeamEntity[];
+    /** Human player -> practice team index (Tag conversion rewrites it). */
+    private playerTeamMap: WeakMap<Client, number> = new WeakMap();
 
     public constructor(game: GameServer, arena: any) {
         this.game = game;
         this.arena = arena;
+        this.practiceTeams = PRACTICE_TEAM_COLORS.map(color => new TeamEntity(game, color));
     }
+
+    public getPracticeMode(): SandboxPracticeMode {
+        return this.practiceMode;
+    }
+
+    private get teamCount(): number {
+        return this.practiceMode === "4teams" ? 4 : this.practiceMode === "none" ? 0 : 2;
+    }
+
+    /**
+     * Switch practice mode. Participants (humans + bots) are rebalanced
+     * round-robin; switching back to "none" restores free-for-all teams
+     * and colours. Achievements stay off: Sandbox disables them for the
+     * whole game server, practice included.
+     */
+    public setPracticeMode(mode: SandboxPracticeMode): SandboxPracticeMode {
+        if (!SANDBOX_PRACTICE_MODES.includes(mode)) return this.practiceMode;
+        this.game.enableAchievements = false;
+        this.practiceMode = mode;
+        this.playerTeamMap = new WeakMap();
+        for (const bot of this.bots) { bot.teamIndex = null; bot.target = null; }
+
+        if (mode !== "none") {
+            let next = 0;
+            for (const client of this.game.clients) {
+                this.playerTeamMap.set(client, next++ % this.teamCount);
+            }
+            for (const bot of this.bots) bot.teamIndex = next++ % this.teamCount;
+        }
+        this.enforceTeams();
+        return this.practiceMode;
+    }
+
+    /** Team sizes across humans (assigned) + bot slots. */
+    private teamSizes(): number[] {
+        const sizes = new Array(this.teamCount).fill(0);
+        if (!this.teamCount) return sizes;
+        for (const client of this.game.clients) {
+            const idx = this.playerTeamMap.get(client);
+            if (idx !== undefined && idx < this.teamCount) sizes[idx]++;
+        }
+        for (const bot of this.bots) {
+            if (bot.teamIndex !== null && bot.teamIndex < this.teamCount) sizes[bot.teamIndex]++;
+        }
+        return sizes;
+    }
+
+    private smallestTeamIndex(): number {
+        const sizes = this.teamSizes();
+        let best = 0;
+        for (let i = 1; i < sizes.length; ++i) if (sizes[i] < sizes[best]) best = i;
+        return best;
+    }
+
+    private teamIndexOf(entity: any): number | null {
+        const team = entity?.relationsData?.values?.team;
+        const idx = this.practiceTeams.indexOf(team);
+        return idx >= 0 && idx < this.teamCount ? idx : null;
+    }
+
+    /** Apply (or clear, when idx is null) a practice team on a tank. */
+    private applyTeam(tank: TankBody, idx: number | null) {
+        if (idx !== null && this.teamCount) {
+            const team = this.practiceTeams[idx];
+            if (tank.relationsData.values.team !== team
+                || (!tank.arenaCloserForm
+                    && tank.styleData.values.color !== team.teamData.values.teamColor)) {
+                TeamEntity.setTeam(team, tank);
+                // Arena Closer form is always yellow; its tick reasserts
+                // that, and enforceTeams restores the team colour after.
+                if (tank.arenaCloserForm) tank.styleData.color = Color.Neutral;
+            }
+        } else if (this.practiceTeams.includes(tank.relationsData.values.team as TeamEntity)) {
+            tank.relationsData.values.team = tank.cameraEntity;
+            tank.cameraEntity.relationsData.values.team = tank.cameraEntity;
+            if (!tank.arenaCloserForm) tank.styleData.color = Color.Tank;
+        }
+    }
+
+    /**
+     * Arena.spawnPlayer hook: assign a joining/respawning human to the
+     * smallest team (respawns keep their team, incl. Tag conversion)
+     * and record Tag conversion on death.
+     */
+    public onPlayerSpawn(tank: TankBody, client: Client) {
+        if (this.practiceMode !== "none" && this.playerTeamMap.get(client) === undefined) {
+            this.playerTeamMap.set(client, this.smallestTeamIndex());
+        }
+        const idx = this.practiceMode === "none" ? null : this.playerTeamMap.get(client) ?? null;
+        this.applyTeam(tank, idx);
+
+        const deathMixin = tank.onDeath.bind(tank);
+        tank.onDeath = (killer: LivingEntity) => {
+            if (this.practiceMode === "tag") {
+                const killerIdx = this.teamIndexOf(killer);
+                const victimIdx = this.playerTeamMap.get(client);
+                if (killerIdx !== null && killerIdx !== victimIdx) {
+                    this.playerTeamMap.set(client, killerIdx);
+                }
+            }
+            deathMixin(killer);
+        };
+    }
+
+    /** Keep every alive participant on its assigned team/colour. */
+    private enforceTeams() {
+        for (const client of this.game.clients) {
+            const tank = client.camera?.cameraData.values.player;
+            if (!Entity.exists(tank) || !TankBody.isTank(tank)) continue;
+            if (this.practiceMode !== "none" && this.playerTeamMap.get(client) === undefined) {
+                this.playerTeamMap.set(client, this.smallestTeamIndex());
+            }
+            this.applyTeam(tank, this.practiceMode === "none"
+                ? null : this.playerTeamMap.get(client) ?? null);
+        }
+        for (const bot of this.bots) {
+            if (bot.tank && Entity.exists(bot.tank) && !bot.tank.deletionAnimation) {
+                this.applyTeam(bot.tank, this.practiceMode === "none" ? null : bot.teamIndex);
+            }
+        }
+    }
+
 
     public get count(): number {
         return this.pendingCount ?? this.bots.length;
@@ -176,7 +318,9 @@ export default class SandboxBots {
                 wanderUntilTick: 0,
                 aimWobblePhase: Math.random() * Math.PI * 2,
                 scanOffset: this.bots.length % 5,
+                teamIndex: null,
             };
+            if (this.practiceMode !== "none") slot.teamIndex = this.smallestTeamIndex();
             this.bots.push(slot);
             this.spawn(slot);
         }
@@ -211,6 +355,22 @@ export default class SandboxBots {
         this.applyBuild(camera, tank);
         tank.nameData.name = slot.name;
         tank.healthData.health = tank.healthData.values.maxHealth;
+        if (this.practiceMode !== "none" && slot.teamIndex === null) {
+            slot.teamIndex = this.smallestTeamIndex();
+        }
+        this.applyTeam(tank, this.practiceMode === "none" ? null : slot.teamIndex);
+        // Tag: dying to an enemy converts this bot to the killer's team;
+        // the immediate respawn then spawns on the new team.
+        const deathMixin = tank.onDeath.bind(tank);
+        tank.onDeath = (killer: LivingEntity) => {
+            if (this.practiceMode === "tag") {
+                const killerIdx = this.teamIndexOf(killer);
+                if (killerIdx !== null && killerIdx !== slot.teamIndex) {
+                    slot.teamIndex = killerIdx;
+                }
+            }
+            deathMixin(killer);
+        };
 
         const pos = this.arena.findSpawnLocation(this.arena.width * 0.85, this.arena.height * 0.85);
         tank.positionData.values.x = pos.x;
@@ -251,6 +411,7 @@ export default class SandboxBots {
 
     public tick(tick: number) {
         this.applyPendingCount();
+        this.enforceTeams();
         for (const bot of this.bots) this.tickBot(bot, tick);
     }
 
@@ -364,12 +525,18 @@ export default class SandboxBots {
     }
 
     private isValidTarget(bot: BotSlot, other: TankBody): boolean {
-        return other !== bot.tank
-            && Entity.exists(other)
-            && !other.deletionAnimation
-            && other.healthData.values.health > 0
-            && !other.isInvulnerable
-            && !other.arenaCloserForm;
+        if (other === bot.tank
+            || !Entity.exists(other)
+            || other.deletionAnimation
+            || other.healthData.values.health <= 0
+            || other.isInvulnerable
+            || other.arenaCloserForm) return false;
+        // Practice modes: only attack the enemy team.
+        if (this.practiceMode !== "none") {
+            const otherIdx = this.teamIndexOf(other);
+            if (otherIdx === null || otherIdx === bot.teamIndex) return false;
+        }
+        return true;
     }
 
     private scan(bot: BotSlot, tank: TankBody) {

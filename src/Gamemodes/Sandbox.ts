@@ -20,7 +20,8 @@ import GameServer from "../Game";
 import ArenaEntity, { ArenaState } from "../Native/Arena";
 
 import ShapeManager from "../Misc/ShapeManager";
-import SandboxBots from "../Misc/SandboxBots";
+import SandboxBots, { SandboxPracticeMode } from "../Misc/SandboxBots";
+import Client from "../Client";
 import TankBody from "../Entity/Tank/TankBody";
 import { ArenaFlags } from "../Const/Enums";
 
@@ -57,6 +58,22 @@ export default class SandboxArena extends ArenaEntity {
 
     public getBotCount(): number {
         return this.bots ? this.bots.count : 0;
+    }
+
+    /** Practice mode (none / 2teams / 4teams / tag); no achievements. */
+    public setPracticeMode(mode: SandboxPracticeMode): SandboxPracticeMode {
+        this.game.enableAchievements = false;
+        return this.bots.setPracticeMode(mode);
+    }
+
+    public getPracticeMode(): SandboxPracticeMode {
+        return this.bots ? this.bots.getPracticeMode() : "none";
+    }
+
+    public override spawnPlayer(tank: TankBody, client: Client) {
+        // Team first so factory spawn / colours see the practice team.
+        this.bots.onPlayerSpawn(tank, client);
+        super.spawnPlayer(tank, client);
     }
 
     /** Bots count as alive players for the leaderboard / leader arrow. */

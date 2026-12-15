@@ -150,6 +150,18 @@ export default class Client {
         this.notify(`AI 機器人數量：${applied}`, 0x000000, 3000, "sandbox_bots");
     }
 
+    /** Sandbox only: set practice mode via render-state panel. */
+    public setSandboxPracticeMode(mode: string) {
+        if (this.game.gamemode !== "sandbox") return;
+        const arena: any = this.game.arena;
+        if (typeof arena.setPracticeMode !== "function") return;
+        if (!["none", "2teams", "4teams", "tag"].includes(mode)) return;
+        const applied = arena.setPracticeMode(mode);
+        const label = applied === "none" ? "無" : applied === "2teams" ? "2 Teams"
+            : applied === "4teams" ? "4 Teams" : "Tag";
+        this.notify(`練習模式：${label}`, 0x000000, 3000, "sandbox_practice");
+    }
+
     /** Sends data to client. */
     public send(data: Uint8Array) {
         const ws = this.ws;

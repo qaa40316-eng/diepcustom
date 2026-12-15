@@ -1930,6 +1930,7 @@ class ASMConsts {
                     const data = JSON.parse(e.data);
                     window.__arenaCloserForm = !!data.arenaCloser;
                     if (typeof data.botCount === "number") window.__botCount = data.botCount;
+                    if (typeof data.practiceMode === "string") window.__practiceMode = data.practiceMode;
                     if (typeof data.angle === "number") window.__arenaCloserAngle = data.angle;
                     if (typeof data.score === "number") window.__ownScore = data.score;
                     if (typeof data.name === "string") window.__ownName = data.name;
