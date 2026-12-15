@@ -23,7 +23,7 @@ import ShapeManager from "../Misc/ShapeManager";
 import SandboxBots, { SandboxPracticeMode } from "../Misc/SandboxBots";
 import Client from "../Client";
 import TankBody from "../Entity/Tank/TankBody";
-import { ArenaFlags } from "../Const/Enums";
+import { ArenaFlags, ValidScoreboardIndex } from "../Const/Enums";
 import { tps } from "../config";
 
 /** Arena size of the real 2 Teams / 4 Teams / Tag modes (11150 x 2). */
@@ -117,6 +117,46 @@ export default class SandboxArena extends ArenaEntity {
     /** Panel display mode (restart target while AC is clearing). */
     public getDisplayPracticeMode(): SandboxPracticeMode {
         return this.bots ? this.bots.getDisplayPracticeMode() : "none";
+    }
+
+    /**
+     * Leaderboard. Tag practice mirrors the original Tag mode
+     * (TagArena.updateScoreboard): team entries instead of players —
+     * team colour bar, team name (BLUE / RED), no tank icon (-1),
+     * roster count as the score with a " player(s)" suffix, sorted
+     * by count descending, and hiddenScores like the real mode.
+     * Every other practice mode keeps the normal player leaderboard.
+     * Runs every tick (scoreboardUpdateInterval = 1), so counts move
+     * live as Tag conversions happen.
+     */
+    protected override updateScoreboard(scoreboardPlayers: TankBody[]) {
+        const entries = this.bots?.getTagScoreboardEntries();
+        if (!entries) {
+            if (this.arenaData.values.flags & ArenaFlags.hiddenScores) {
+                this.arenaData.flags &= ~ArenaFlags.hiddenScores;
+            }
+            // The player leaderboard never writes suffixes, so clear
+            // Tag's " player(s)" leftovers when switching back.
+            for (let i = 0; i < 10; ++i) {
+                this.arenaData.values.scoreboardSuffixes[i as ValidScoreboardIndex] = "";
+            }
+            super.updateScoreboard(scoreboardPlayers);
+            return;
+        }
+        this.arenaData.flags |= ArenaFlags.hiddenScores;
+        if (this.arenaData.values.flags & ArenaFlags.showsLeaderArrow) {
+            this.arenaData.flags &= ~ArenaFlags.showsLeaderArrow;
+        }
+        for (let i = 0; i < entries.length; ++i) {
+            const entry = entries[i];
+            const idx = i as ValidScoreboardIndex;
+            this.arenaData.values.scoreboardColors[idx] = entry.color;
+            this.arenaData.values.scoreboardNames[idx] = entry.name;
+            this.arenaData.values.scoreboardTanks[idx] = -1 as any;
+            this.arenaData.values.scoreboardScores[idx] = entry.count;
+            this.arenaData.values.scoreboardSuffixes[idx] = entry.count === 1 ? " player" : " players";
+        }
+        this.arenaData.scoreboardAmount = entries.length;
     }
 
     /**

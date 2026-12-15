@@ -194,6 +194,29 @@ export default class SandboxBots {
         return this.clearing?.nextMode ?? this.pendingClear?.nextMode ?? this.practiceMode;
     }
 
+    /**
+     * Tag practice leaderboard entries in the original Tag mode's
+     * format (see TagArena.updateScoreboard): one entry per team
+     * with the team name (BLUE / RED), team colour and roster count,
+     * sorted by count descending. Null outside Tag practice. Like
+     * the original (updateTeamScores -> getTeamPlayers), the count
+     * is alive tanks on the team: humans + bots via the sandbox
+     * getAlivePlayers override, so conversions and respawns move
+     * it live. While an AC sweep is restarting into Tag the actual
+     * mode is not Tag yet, so this stays null and the team
+     * leaderboard appears with the fresh round.
+     */
+    public getTagScoreboardEntries(): { name: string, color: Color, count: number }[] | null {
+        if (this.practiceMode !== "tag") return null;
+        return [0, 1]
+            .map(i => ({
+                name: this.practiceTeams[i].teamName,
+                color: this.practiceTeams[i].teamData.values.teamColor,
+                count: this.arena.getTeamPlayers(this.practiceTeams[i]).length,
+            }))
+            .sort((a, b) => b.count - a.count);
+    }
+
     private get teamCount(): number {
         return this.practiceMode === "4teams" ? 4 : this.practiceMode === "none" ? 0 : 2;
     }
