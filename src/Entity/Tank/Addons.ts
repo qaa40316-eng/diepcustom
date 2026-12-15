@@ -182,6 +182,12 @@ export class GuardObject extends ObjectEntity implements BarrelBase {
 
     public tick(tick: number): void {
         this.reloadTime = this.owner.reloadTime;
+        // Keep the guard on the owner's current team. Auto 2/3/5/7
+        // turrets hang off a guard rotator and sync their team from it,
+        // so a stale guard team (set only at construction, before the
+        // tank is assigned its practice/team-mode team) made those
+        // turrets aim at and damage teammates.
+        this.relationsData.values.team = this.owner.relationsData.values.team;
         this.positionData.angle += this.radiansPerTick;
         // It won't ever do any collisions, so no need to tick the object
         // super.tick(tick);

@@ -136,7 +136,8 @@ function startRenderStream(pairing: RenderPairing) {
                 name: body.nameData?.values?.name ?? "",
                 // Sandbox AI bot count, so the panel stays in sync.
                 botCount: typeof arenaEntity?.getBotCount === "function" ? arenaEntity.getBotCount() : null,
-                practiceMode: typeof arenaEntity?.getPracticeMode === "function" ? arenaEntity.getPracticeMode() : null,
+                practiceMode: typeof arenaEntity?.getDisplayPracticeMode === "function" ? arenaEntity.getDisplayPracticeMode()
+                    : typeof arenaEntity?.getPracticeMode === "function" ? arenaEntity.getPracticeMode() : null,
                 scoreboard,
                 players
             }));

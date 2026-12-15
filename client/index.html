@@ -211,9 +211,10 @@
             border-color: #0085A8;
           }
 
-          /* Sandbox AI bot panel: right of the exit button on the same
-             row, same flat diep.io menu-button style. Shown only in
-             Sandbox while the player has a tank; see input.js. */
+          /* Sandbox bot/practice menus: two toggle buttons right of
+             the exit button on the same row, collapsed by default;
+             clicking expands a panel below. Flat diep.io menu-button
+             style. Shown only in Sandbox with a tank; see input.js. */
           #botMenu {
             display: none;
             position: absolute;
@@ -223,23 +224,63 @@
             z-index: 10;
             align-items: center;
             gap: 8px;
-            padding: 0 12px;
-            border: 5px solid #5F5F5F;
-            border-radius: 8px;
-            background: rgba(128, 128, 128, 0.95);
             box-sizing: border-box;
             font-family: "Ubuntu", "Microsoft JhengHei", sans-serif;
             user-select: none;
             -webkit-user-select: none;
           }
 
-          #botMenuLabel {
+          .botMenuToggle {
+            height: 60px;
+            padding: 0 16px;
+            border: 5px solid #6E6E6E;
+            border-radius: 8px;
+            background: #999999;
+            box-sizing: border-box;
             color: #FFFFFF;
+            font-family: inherit;
             font-size: 20px;
             font-weight: bold;
+            white-space: nowrap;
             text-shadow:
               -2px 0 0 rgba(0, 0, 0, 0.35), 2px 0 0 rgba(0, 0, 0, 0.35),
               0 -2px 0 rgba(0, 0, 0, 0.35), 0 2px 0 rgba(0, 0, 0, 0.35);
+            cursor: pointer;
+          }
+
+          .botMenuToggle:hover {
+            filter: brightness(1.08);
+          }
+
+          .botMenuToggle:active {
+            filter: brightness(0.92);
+          }
+
+          .botMenuToggle.open {
+            background: #00B2E1;
+            border-color: #0085A8;
+          }
+
+          /* Expanded panels drop below the toggle row. */
+          #botMenuPanel,
+          #practiceMenu {
+            display: none;
+            position: absolute;
+            top: calc(100% + 8px);
+            left: 0;
+            height: 60px;
+            align-items: center;
+            gap: 6px;
+            padding: 0 12px;
+            border: 5px solid #5F5F5F;
+            border-radius: 8px;
+            background: rgba(128, 128, 128, 0.95);
+            box-sizing: border-box;
+          }
+
+          #botMenuPanel.open,
+          #practiceMenu.open {
+            display: flex;
           }
 
           #botMenuSlider {
@@ -301,26 +342,6 @@
             outline: none;
           }
 
-          /* Practice mode menu: right of the bot slider, same panel. */
-          #practiceMenu {
-            display: flex;
-            align-items: center;
-            gap: 6px;
-            margin-left: 4px;
-            padding-left: 12px;
-            border-left: 4px solid rgba(0, 0, 0, 0.20);
-          }
-
-          #practiceMenuLabel {
-            color: #FFFFFF;
-            font-size: 20px;
-            font-weight: bold;
-            white-space: nowrap;
-            text-shadow:
-              -2px 0 0 rgba(0, 0, 0, 0.35), 2px 0 0 rgba(0, 0, 0, 0.35),
-              0 -2px 0 rgba(0, 0, 0, 0.35), 0 2px 0 rgba(0, 0, 0, 0.35);
-          }
-
           .practiceModeButton {
             height: 42px;
             padding: 0 12px;
@@ -353,10 +374,8 @@
           }
 
           #botMenuCount {
-            min-width: 36px;
-            text-align: center;
             color: #FFFFFF;
-            font-size: 24px;
+            font-size: 20px;
             font-weight: bold;
             text-shadow:
               -2px 0 0 rgba(0, 0, 0, 0.35), 2px 0 0 rgba(0, 0, 0, 0.35),
@@ -394,13 +413,15 @@
             </div>
         </div>
 
-        <!-- Sandbox AI bot panel: logic in input.js (setupInput) -->
-        <div id="botMenu" aria-label="AI 機器人數量">
-            <span id="botMenuLabel">AI 機器人</span>
-            <input id="botMenuSlider" type="range" min="0" max="9" step="1" value="0" aria-label="AI 機器人數量">
-            <span id="botMenuCount">0</span>
+        <!-- Sandbox bot/practice menus: logic in input.js (setupInput).
+             Toggle buttons collapsed by default; click to expand. -->
+        <div id="botMenu">
+            <button id="botMenuToggle" class="botMenuToggle" aria-expanded="false" aria-controls="botMenuPanel">機器人 <span id="botMenuCount">0</span></button>
+            <button id="practiceMenuToggle" class="botMenuToggle" aria-expanded="false" aria-controls="practiceMenu">練習模式 <span id="practiceMenuCurrent">無</span></button>
+            <div id="botMenuPanel" aria-label="AI 機器人數量">
+                <input id="botMenuSlider" type="range" min="0" max="19" step="1" value="0" aria-label="AI 機器人數量">
+            </div>
             <div id="practiceMenu" aria-label="練習模式">
-                <span id="practiceMenuLabel">練習模式</span>
                 <button class="practiceModeButton selected" data-practice-mode="none">無</button>
                 <button class="practiceModeButton" data-practice-mode="2teams">2 Teams</button>
                 <button class="practiceModeButton" data-practice-mode="4teams">4 Teams</button>

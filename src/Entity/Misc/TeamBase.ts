@@ -27,6 +27,10 @@ import BaseDrones from "./BaseDrones";
  */
 export default class TeamBase extends LivingEntity {
 
+    /** Defender drone spawners, retained so layout changes can move
+     *  them and removal can clean them up (they are not children). */
+    public droneSpawners: BaseDrones[] = [];
+
     public constructor(game: GameServer, team: TeamGroupEntity, x: number, y: number, width: number, height: number, shielded: boolean=true, droneSpawnerCount: number=1, droneCount: number=12) {
         super(game);
 
@@ -70,11 +74,47 @@ export default class TeamBase extends LivingEntity {
     public createDrones(droneSpawnerCount: number, droneCount: number) {
         for (let i = 0; i < droneSpawnerCount; ++i) {
             const droneSpawner = new BaseDrones(this, droneCount);
-            droneSpawner.positionData.values.x = this.positionData.values.x;
-            // Don't spread drones around the base if it is a rectangle
-            droneSpawner.positionData.values.y = this.physicsData.values.width === this.physicsData.values.size ? this.positionData.values.y :
-                                                 this.physicsData.values.width * (i + 1) / (droneSpawnerCount + 1) - this.physicsData.values.width / 2;
+            this.droneSpawners.push(droneSpawner);
         }
+        this.layoutDroneSpawners();
+    }
+
+    private layoutDroneSpawners() {
+        const count = this.droneSpawners.length;
+        for (let i = 0; i < count; ++i) {
+            const droneSpawner = this.droneSpawners[i];
+            droneSpawner.positionData.x = this.positionData.values.x;
+            // Square bases keep spawners centered; strip bases spread
+            // them along the strip (physics width = y extent).
+            droneSpawner.positionData.y = this.physicsData.values.width === this.physicsData.values.size
+                ? this.positionData.values.y
+                : this.positionData.values.y + this.physicsData.values.width * (i + 1) / (count + 1) - this.physicsData.values.width / 2;
+        }
+    }
+
+    /**
+     * Move/resize the base (sandbox practice bases follow the dynamic
+     * sandbox arena size). `width` is the y extent and `height` the
+     * x extent, matching the constructor's physics mapping.
+     */
+    public setLayout(x: number, y: number, width: number, height: number) {
+        this.positionData.x = x;
+        this.positionData.y = y;
+        this.physicsData.width = width;
+        this.physicsData.size = height;
+        this.layoutDroneSpawners();
+    }
+
+    /** Removing a base also removes its defender spawners; their
+     *  drones self-destruct once the spawner barrel is gone. */
+    public override delete() {
+        for (const droneSpawner of this.droneSpawners) {
+            if (droneSpawner.hash !== 0) droneSpawner.destroy(false);
+        }
+        this.droneSpawners.length = 0;
+        const team = this.relationsData.values.team as TeamEntity;
+        if (team && team.base === this) team.base = null;
+        super.delete();
     }
 
     public tick(tick: number) {

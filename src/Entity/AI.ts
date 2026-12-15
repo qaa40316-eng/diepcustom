@@ -127,7 +127,13 @@ export class AI {
     public findTarget(tick: number) {
         // If there's a target interval, wait a cycle till looking for new target
         if (this._findTargetInterval !== 0 && ((tick + this._aiHash) % this._findTargetInterval) !== 1) {
-            return Entity.exists(this.target) ? this.target : (this.target = null);
+            // Still drop a cached target that became a teammate (team
+            // switch / Tag conversion) so turrets never keep firing at
+            // friendly tanks between scans.
+            if (Entity.exists(this.target)
+                && this.target.relationsData.values.team !== this.owner.relationsData.values.team
+                && this.target.physicsData.values.sides !== 0) return this.target;
+            return this.target = null;
         }
 
         const rootPos = this.owner.rootParent.positionData.values;

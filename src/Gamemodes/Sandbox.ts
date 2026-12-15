@@ -24,19 +24,59 @@ import SandboxBots, { SandboxPracticeMode } from "../Misc/SandboxBots";
 import Client from "../Client";
 import TankBody from "../Entity/Tank/TankBody";
 import { ArenaFlags } from "../Const/Enums";
+import { tps } from "../config";
+
+/** Arena size of the real 2 Teams / 4 Teams / Tag modes (11150 x 2). */
+const PRACTICE_ARENA_SIZE = 22300;
+/** Tag shrink, same as the real Tag mode. */
+const TAG_SHRINK_AMOUNT = 100;
+const TAG_SHRINK_INTERVAL = 15 * tps;
+const TAG_MIN_SIZE = 6600;
 
 /**
  * Manage shape count
  */
 export class SandboxShapeManager extends ShapeManager {
     protected get wantedShapes() {
+        const arena = this.game.arena as SandboxArena;
+        const mode = arena.getPracticeMode?.() ?? "none";
+        if (mode === "2teams" || mode === "4teams") {
+            return 1000; // same as the real team modes (default ShapeManager)
+        }
+        if (mode === "tag") {
+            // Same formula as TagShapeManager in the real Tag mode.
+            const size = (this.game.arena.width + this.game.arena.height) / 2;
+            const ratio = Math.ceil(Math.pow(size / 2500, 2));
+            return Math.floor(12.5 * ratio);
+        }
         let i = 0;
         for (const client of this.game.clients) {
             if (client.camera) i += 1;
         }
         // Bots farm shapes too; keep the field stocked for them.
-        i += (this.game.arena as SandboxArena).getBotCount?.() ?? 0;
+        i += arena.getBotCount?.() ?? 0;
         return Math.floor(i * 12.5);
+    }
+
+    public override tick() {
+        // Prune excess shapes when leaving a practice mode (1000 shapes
+        // on the big map) back to the small sandbox field, preferring
+        // shapes that are now outside the arena bounds.
+        const wanted = this.wantedShapes;
+        if (this.shapes.length > wanted) {
+            const halfW = this.arena.width / 2, halfH = this.arena.height / 2;
+            for (let pass = 0; pass < 2 && this.shapes.length > wanted; ++pass) {
+                for (let i = this.shapes.length - 1; i >= 0 && this.shapes.length > wanted; --i) {
+                    const shape = this.shapes[i];
+                    const pos = shape?.positionData?.values;
+                    const outside = !!pos && (Math.abs(pos.x) > halfW || Math.abs(pos.y) > halfH);
+                    if (pass === 0 && !outside) continue;
+                    if (shape && shape.hash !== 0) shape.delete();
+                    this.shapes.splice(i, 1);
+                }
+            }
+        }
+        super.tick();
     }
 }
 
@@ -49,8 +89,12 @@ export default class SandboxArena extends ArenaEntity {
     /** Limits shape count to floor(12.5 * player count) */
     protected shapes: ShapeManager = new SandboxShapeManager(this);
 
-    /** AI bot players (max 9), adjustable from the in-game panel. */
+    /** AI bot players (max 19), adjustable from the in-game panel. */
     private bots: SandboxBots;
+
+    /** Practice Tag arena size (shrinks like real Tag, reset on entry). */
+    private practiceTagSize = PRACTICE_ARENA_SIZE;
+    private lastPracticeMode: SandboxPracticeMode = "none";
 
     public setBotCount(count: number): number {
         return this.bots.setCount(count);
@@ -70,10 +114,33 @@ export default class SandboxArena extends ArenaEntity {
         return this.bots ? this.bots.getPracticeMode() : "none";
     }
 
+    /** Panel display mode (restart target while AC is clearing). */
+    public getDisplayPracticeMode(): SandboxPracticeMode {
+        return this.bots ? this.bots.getDisplayPracticeMode() : "none";
+    }
+
+    /**
+     * Apply a practice mode's map bounds immediately (used at the AC
+     * clear restart so bases/spawns use the fresh size; Tag shrink
+     * resets). The per-tick logic in tick() keeps it from there.
+     */
+    public applyPracticeBounds(mode: SandboxPracticeMode) {
+        if (mode === "2teams" || mode === "4teams") {
+            this.updateBounds(PRACTICE_ARENA_SIZE, PRACTICE_ARENA_SIZE);
+        } else if (mode === "tag") {
+            this.practiceTagSize = PRACTICE_ARENA_SIZE;
+            this.updateBounds(this.practiceTagSize, this.practiceTagSize);
+        } else {
+            this.setSandboxArenaSize(this.game.clients.size + this.getBotCount());
+        }
+    }
+
     public override spawnPlayer(tank: TankBody, client: Client) {
         // Team first so factory spawn / colours see the practice team.
         this.bots.onPlayerSpawn(tank, client);
         super.spawnPlayer(tank, client);
+        // Practice 2/4 Teams: spawn/respawn inside the own base.
+        this.bots.placePlayerInBase(tank, client);
     }
 
     /** Bots count as alive players for the leaderboard / leader arrow. */
@@ -98,9 +165,25 @@ export default class SandboxArena extends ArenaEntity {
     }
 
     public tick(tick: number) {
-        // Arena grows with bots too, so 9 max-level bots are not crammed
-        // into the single-player sandbox.
-        this.setSandboxArenaSize(this.game.clients.size + this.getBotCount());
+        const mode = this.getPracticeMode();
+        if (mode !== this.lastPracticeMode) {
+            this.lastPracticeMode = mode;
+            if (mode === "tag") this.practiceTagSize = PRACTICE_ARENA_SIZE;
+        }
+        if (mode === "2teams" || mode === "4teams") {
+            // Same map size as the real team modes, not sandbox-scaled.
+            this.updateBounds(PRACTICE_ARENA_SIZE, PRACTICE_ARENA_SIZE);
+        } else if (mode === "tag") {
+            // Same map size and shrink as the real Tag mode.
+            if ((tick % TAG_SHRINK_INTERVAL) === 0 && this.practiceTagSize > TAG_MIN_SIZE) {
+                this.practiceTagSize -= TAG_SHRINK_AMOUNT;
+            }
+            this.updateBounds(this.practiceTagSize, this.practiceTagSize);
+        } else {
+            // Arena grows with bots too, so 9 max-level bots are not
+            // crammed into the single-player sandbox.
+            this.setSandboxArenaSize(this.game.clients.size + this.getBotCount());
+        }
         this.bots.tick(tick);
 
         super.tick(tick);

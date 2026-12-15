@@ -185,8 +185,9 @@ window.setupInput = () => {
         setTimeout(() => window.location.reload(), 150);
     };
 
-    // Sandbox AI bot panel (markup/CSS in index.html): slider sets the
-    // bot count 0-9 via the render-state socket; the server clamps and
+    // Sandbox bot/practice menus (markup/CSS in index.html): toggle
+    // buttons expand a count slider (0-19) / practice mode options via
+    // the render-state socket; the server clamps and
     // ignores it outside Sandbox, and streams the real count back as
     // window.__botCount (loader.js) so the panel stays in sync.
     const botMenu = document.getElementById("botMenu");
@@ -194,7 +195,7 @@ window.setupInput = () => {
     const botMenuSlider = document.getElementById("botMenuSlider");
     let botSliderDragging = false;
     const sendBotCount = value => {
-        const next = Math.max(0, Math.min(9, Math.round(value)));
+        const next = Math.max(0, Math.min(19, Math.round(value)));
         botMenuCount.textContent = String(next);
         if (next === window.__botCount) return;
         if (window.__renderStateSocket?.readyState === WebSocket.OPEN) {
@@ -216,14 +217,46 @@ window.setupInput = () => {
     botMenuSlider.addEventListener("pointercancel", endBotSliderDrag);
     botMenuSlider.addEventListener("input", () => sendBotCount(Number(botMenuSlider.value)));
     botMenuSlider.addEventListener("change", endBotSliderDrag);
-    // Practice mode menu (right of the slider, same panel): buttons set
-    // the mode via render-state; server streams it back as
-    // window.__practiceMode (loader.js) so selection stays in sync.
+    // Toggle buttons (機器人 / 練習模式), collapsed by default: click
+    // expands the panel below; opening one closes the other.
+    const botMenuToggle = document.getElementById("botMenuToggle");
+    const botMenuPanel = document.getElementById("botMenuPanel");
+    const practiceMenuToggle = document.getElementById("practiceMenuToggle");
+    const practiceMenu = document.getElementById("practiceMenu");
+    const practiceMenuCurrent = document.getElementById("practiceMenuCurrent");
+    const setMenuOpen = (toggle, panel, open) => {
+        toggle.classList.toggle("open", open);
+        toggle.setAttribute("aria-expanded", String(open));
+        panel.classList.toggle("open", open);
+    };
+    const closeBotMenus = () => {
+        setMenuOpen(botMenuToggle, botMenuPanel, false);
+        setMenuOpen(practiceMenuToggle, practiceMenu, false);
+    };
+    for (const [toggle, panel, otherToggle, otherPanel] of [
+        [botMenuToggle, botMenuPanel, practiceMenuToggle, practiceMenu],
+        [practiceMenuToggle, practiceMenu, botMenuToggle, botMenuPanel],
+    ]) {
+        // mousedown preventDefault keeps the button unfocused, so Space
+        // afterwards cannot re-trigger it (Arena Closer toggle).
+        toggle.addEventListener("mousedown", e => e.preventDefault());
+        toggle.onclick = () => {
+            const open = !panel.classList.contains("open");
+            setMenuOpen(otherToggle, otherPanel, false);
+            setMenuOpen(toggle, panel, open);
+            toggle.blur();
+        };
+    }
+    // Practice mode options: buttons set the mode via render-state;
+    // server streams it back as window.__practiceMode (loader.js) so
+    // selection and the toggle label stay in sync.
     const practiceButtons = [...botMenu.querySelectorAll(".practiceModeButton")];
     const syncPracticeButtons = () => {
         const mode = window.__practiceMode || "none";
         for (const btn of practiceButtons) {
-            btn.classList.toggle("selected", btn.dataset.practiceMode === mode);
+            const selected = btn.dataset.practiceMode === mode;
+            btn.classList.toggle("selected", selected);
+            if (selected) practiceMenuCurrent.textContent = btn.textContent;
         }
     };
     for (const btn of practiceButtons) {
@@ -232,7 +265,8 @@ window.setupInput = () => {
         btn.addEventListener("mousedown", e => e.preventDefault());
         btn.onclick = () => {
             const mode = btn.dataset.practiceMode;
-            if (mode === window.__practiceMode) return;
+            setMenuOpen(practiceMenuToggle, practiceMenu, false);
+            if (mode === window.__practiceMode) { btn.blur(); return; }
             window.__practiceMode = mode; // optimistic; server confirms
             syncPracticeButtons();
             if (window.__renderStateSocket?.readyState === WebSocket.OPEN) {
@@ -255,6 +289,7 @@ window.setupInput = () => {
         if (!inGame && exitDialogOpen) closeExitDialog();
         const inSandbox = inGame && window.__scoreMode === "sandbox";
         botMenu.style.display = inSandbox ? "flex" : "none";
+        if (!inSandbox) closeBotMenus();
         if (inSandbox) syncPracticeButtons();
         if (inSandbox && typeof window.__botCount === "number" && !botSliderDragging) {
             botMenuCount.textContent = String(window.__botCount);

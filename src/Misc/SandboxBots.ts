@@ -17,19 +17,22 @@
 */
 
 import type GameServer from "../Game";
-import { Inputs } from "../Entity/AI";
+import { AIState, Inputs } from "../Entity/AI";
 import TankBody from "../Entity/Tank/TankBody";
+import ArenaCloser from "../Entity/Misc/ArenaCloser";
+import Bullet from "../Entity/Tank/Projectile/Bullet";
 import { CameraEntity } from "../Native/Camera";
 import { Entity } from "../Native/Entity";
 import TankDefinitions from "../Const/TankDefinitions";
 import { Color, EntityTags, InputFlags, Stat, StatCount } from "../Const/Enums";
 import { TeamEntity } from "../Entity/Misc/TeamEntity";
+import TeamBase from "../Entity/Misc/TeamBase";
 import type Client from "../Client";
 import type LivingEntity from "../Entity/Live";
 import { maxPlayerLevel } from "../config";
 
 /**
- * Sandbox AI bot players (max 9, count adjustable from the in-game panel).
+ * Sandbox AI bot players (max 19, count adjustable from the in-game panel).
  *
  * A bot is a plain TankBody driven by its own Inputs, with a bare
  * CameraEntity holding its level/stats. It is deliberately NOT a Client:
@@ -44,7 +47,7 @@ import { maxPlayerLevel } from "../config";
  * with a new random tank.
  */
 
-export const MAX_SANDBOX_BOTS = 9;
+export const MAX_SANDBOX_BOTS = 19;
 
 /** Sandbox practice modes: none = free-for-all sandbox bots. */
 export type SandboxPracticeMode = "none" | "2teams" | "4teams" | "tag";
@@ -53,6 +56,10 @@ export const SANDBOX_PRACTICE_MODES: SandboxPracticeMode[] = ["none", "2teams", 
 const PRACTICE_TEAM_COLORS = [Color.TeamBlue, Color.TeamRed, Color.TeamGreen, Color.TeamPurple];
 /** How far a bot notices players / bosses / shapes. */
 const VIEW_RANGE = 1700;
+/** Arena Closer clear sweep duration before the field restarts (3s). */
+const CLEAR_TICKS = 75;
+/** Arena Closers spawned for a clear sweep. */
+const CLEAR_CLOSERS = 3;
 
 /**
  * Popular builds, in this codebase's stat order:
@@ -130,6 +137,8 @@ interface BotSlot {
     /** Practice team index, or null in free-for-all. Kept across respawns;
      *  Tag rewrites it to the killer's team on death. */
     teamIndex: number | null;
+    /** Retreating to the practice base to heal (2/4 Teams only). */
+    retreating: boolean;
 }
 
 export default class SandboxBots {
@@ -150,6 +159,25 @@ export default class SandboxBots {
     private practiceTeams: TeamEntity[];
     /** Human player -> practice team index (Tag conversion rewrites it). */
     private playerTeamMap: WeakMap<Client, number> = new WeakMap();
+    /** Team bases for practice 2/4 Teams (Tag / none have none). */
+    private practiceBases: TeamBase[] = [];
+    private basesMode: SandboxPracticeMode | null = null;
+    /**
+     * Arena Closer clear/restart state. Switching practice mode (any of
+     * the four) or a decided Tag round queues a clear: yellow Arena
+     * Closers sweep in and shoot the field up for CLEAR_TICKS, then
+     * tanks/bullets/shapes/bases are wiped and the arena restarts fresh
+     * in `nextMode` (teams rebalanced, everyone respawned, Tag shrink
+     * reset). Queued between ticks (panel messages / Tag conversion),
+     * started on the next arena tick like pendingCount.
+     */
+    private pendingClear: { nextMode: SandboxPracticeMode, reason: "switch" | "tag" } | null = null;
+    private clearing: { untilTick: number, nextMode: SandboxPracticeMode, reason: "switch" | "tag" } | null = null;
+    private closers: ArenaCloser[] = [];
+    /** Human tanks protected during a sweep, with their pre-sweep state. */
+    private protectedHumans: { tank: TankBody, wasInvulnerable: boolean, wasACForm: boolean }[] = [];
+    /** Tag round has had both teams populated; emptying one decides it. */
+    private tagRoundLive = false;
 
     public constructor(game: GameServer, arena: any) {
         this.game = game;
@@ -161,32 +189,160 @@ export default class SandboxBots {
         return this.practiceMode;
     }
 
+    /** Mode shown on the panel: the restart target while clearing. */
+    public getDisplayPracticeMode(): SandboxPracticeMode {
+        return this.clearing?.nextMode ?? this.pendingClear?.nextMode ?? this.practiceMode;
+    }
+
     private get teamCount(): number {
         return this.practiceMode === "4teams" ? 4 : this.practiceMode === "none" ? 0 : 2;
     }
 
+    private get hasBases(): boolean {
+        return this.practiceMode === "2teams" || this.practiceMode === "4teams";
+    }
+
     /**
-     * Switch practice mode. Participants (humans + bots) are rebalanced
-     * round-robin; switching back to "none" restores free-for-all teams
-     * and colours. Achievements stay off: Sandbox disables them for the
-     * whole game server, practice included.
+     * Base rectangle for a practice team, mirroring the real modes:
+     * 2 Teams = full-height strips on the left (blue) / right (red)
+     * edges; 4 Teams = corner squares (blue NW, red SE, green SW,
+     * purple NE, same corners as Team4). Sized from the current
+     * sandbox arena, which grows with participant count.
+     */
+    private baseGeometry(idx: number): { cx: number, cy: number, xExtent: number, yExtent: number } | null {
+        if (!this.hasBases || idx < 0 || idx >= this.teamCount) return null;
+        const W = this.arena.width, H = this.arena.height;
+        if (this.practiceMode === "2teams") {
+            const strip = Math.max(450, W * 0.09);
+            return {
+                cx: idx === 0 ? -W / 2 + strip / 2 : W / 2 - strip / 2,
+                cy: 0, xExtent: strip, yExtent: H,
+            };
+        }
+        const size = Math.max(700, Math.min(W, H) * 0.15);
+        const corners = [[-1, -1], [1, 1], [-1, 1], [1, -1]]; // blue, red, green, purple
+        const [sx, sy] = corners[idx];
+        return {
+            cx: sx * (W / 2 - size / 2),
+            cy: sy * (H / 2 - size / 2),
+            xExtent: size, yExtent: size,
+        };
+    }
+
+    private insideBase(idx: number, x: number, y: number): boolean {
+        const geo = this.baseGeometry(idx);
+        if (!geo) return false;
+        return Math.abs(x - geo.cx) <= geo.xExtent / 2
+            && Math.abs(y - geo.cy) <= geo.yExtent / 2;
+    }
+
+    private randomBasePosition(idx: number): { x: number, y: number } | null {
+        const geo = this.baseGeometry(idx);
+        if (!geo) return null;
+        const insetX = Math.min(140, geo.xExtent / 4);
+        const insetY = Math.min(140, geo.yExtent / 4);
+        return {
+            x: geo.cx + (Math.random() - 0.5) * Math.max(0, geo.xExtent - insetX * 2),
+            y: geo.cy + (Math.random() - 0.5) * Math.max(0, geo.yExtent - insetY * 2),
+        };
+    }
+
+    /**
+     * Create / remove / re-layout practice bases. Runs on the arena
+     * tick (mode switches arrive between ticks on the render-state
+     * socket), so bases appear/disappear within a tick of switching;
+     * Tag and "none" have no bases. Defender drones come from
+     * TeamBase itself, same counts as the real modes (2 Teams:
+     * 12 spawners x 2 drones per strip; 4 Teams: 12 per corner).
+     */
+    private ensureBases() {
+        if (this.basesMode !== this.practiceMode) {
+            for (const base of this.practiceBases) {
+                if (Entity.exists(base)) base.destroy(false);
+            }
+            this.practiceBases = [];
+            this.basesMode = this.practiceMode;
+            if (this.hasBases) {
+                for (let i = 0; i < this.teamCount; ++i) {
+                    const spawners = this.practiceMode === "2teams" ? 12 : 1;
+                    const drones = this.practiceMode === "2teams" ? 2 : 12;
+                    this.practiceBases.push(new TeamBase(
+                        this.game, this.practiceTeams[i], 0, 0, 100, 100, true, spawners, drones));
+                }
+            }
+        }
+        // Follow the dynamic sandbox arena size.
+        for (let i = 0; i < this.practiceBases.length; ++i) {
+            const geo = this.baseGeometry(i);
+            if (geo) this.practiceBases[i].setLayout(geo.cx, geo.cy, geo.yExtent, geo.xExtent);
+        }
+    }
+
+    /** Heal friendly tanks standing in their own base. */
+    private healInBases() {
+        if (!this.hasBases) return;
+        const heal = (tank: any, idx: number | null) => {
+            if (!tank || idx === null || !Entity.exists(tank) || !TankBody.isTank(tank)
+                || tank.deletionAnimation || tank.arenaCloserForm) return;
+            const { health, maxHealth } = tank.healthData.values;
+            if (health <= 0 || health >= maxHealth) return;
+            const pos = tank.positionData.values;
+            if (this.insideBase(idx, pos.x, pos.y)) {
+                tank.healthData.health = Math.min(maxHealth, health + maxHealth / 250);
+            }
+        };
+        for (const client of this.game.clients) {
+            heal(client.camera?.cameraData.values.player,
+                this.playerTeamMap.get(client) ?? null);
+        }
+        for (const bot of this.bots) heal(bot.tank, bot.teamIndex);
+    }
+
+    /** Spawn/respawn placement for humans in practice 2/4 Teams. */
+    public placePlayerInBase(tank: TankBody, client: Client) {
+        if (!this.hasBases) return;
+        const idx = this.playerTeamMap.get(client);
+        if (idx === undefined) return;
+        const pos = this.randomBasePosition(idx);
+        if (pos) {
+            tank.positionData.values.x = pos.x;
+            tank.positionData.values.y = pos.y;
+        }
+    }
+
+    /**
+     * Switch practice mode. Any switch between the four modes triggers
+     * an Arena Closer clear/restart (see pendingClear): the field is
+     * wiped and the arena restarts fresh in the new mode with teams
+     * rebalanced round-robin. Re-selecting the current (or already
+     * queued) mode is a no-op. Achievements stay off: Sandbox disables
+     * them for the whole game server, practice included.
      */
     public setPracticeMode(mode: SandboxPracticeMode): SandboxPracticeMode {
-        if (!SANDBOX_PRACTICE_MODES.includes(mode)) return this.practiceMode;
+        if (!SANDBOX_PRACTICE_MODES.includes(mode)) return this.getDisplayPracticeMode();
         this.game.enableAchievements = false;
-        this.practiceMode = mode;
-        this.playerTeamMap = new WeakMap();
-        for (const bot of this.bots) { bot.teamIndex = null; bot.target = null; }
+        if (mode === this.getDisplayPracticeMode()) return mode;
+        if (this.clearing) {
+            // Retarget the sweep already in progress instead of
+            // queueing a second clear right after the restart.
+            this.clearing.nextMode = mode;
+        } else {
+            this.pendingClear = { nextMode: mode, reason: "switch" };
+        }
+        return mode;
+    }
 
-        if (mode !== "none") {
+    /** Rebalance humans + bots round-robin onto the current mode's teams. */
+    private rebalanceTeams() {
+        this.playerTeamMap = new WeakMap();
+        for (const bot of this.bots) { bot.teamIndex = null; bot.target = null; bot.retreating = false; }
+        if (this.practiceMode !== "none") {
             let next = 0;
             for (const client of this.game.clients) {
                 this.playerTeamMap.set(client, next++ % this.teamCount);
             }
             for (const bot of this.bots) bot.teamIndex = next++ % this.teamCount;
         }
-        this.enforceTeams();
-        return this.practiceMode;
     }
 
     /** Team sizes across humans (assigned) + bot slots. */
@@ -319,6 +475,7 @@ export default class SandboxBots {
                 aimWobblePhase: Math.random() * Math.PI * 2,
                 scanOffset: this.bots.length % 5,
                 teamIndex: null,
+                retreating: false,
             };
             if (this.practiceMode !== "none") slot.teamIndex = this.smallestTeamIndex();
             this.bots.push(slot);
@@ -372,9 +529,12 @@ export default class SandboxBots {
             deathMixin(killer);
         };
 
-        const pos = this.arena.findSpawnLocation(this.arena.width * 0.85, this.arena.height * 0.85);
+        // Practice 2/4 Teams: spawn/respawn inside the own base.
+        const basePos = slot.teamIndex !== null ? this.randomBasePosition(slot.teamIndex) : null;
+        const pos = basePos ?? this.arena.findSpawnLocation(this.arena.width * 0.85, this.arena.height * 0.85);
         tank.positionData.values.x = pos.x;
         tank.positionData.values.y = pos.y;
+        slot.retreating = false;
         slot.inputs.mouse.set({ x: pos.x + 100, y: pos.y });
         slot.inputs.flags = 0;
         slot.inputs.movement.set({ x: 0, y: 0 });
@@ -410,9 +570,233 @@ export default class SandboxBots {
     }
 
     public tick(tick: number) {
+        if (this.pendingClear && !this.clearing) {
+            const pending = this.pendingClear;
+            this.pendingClear = null;
+            this.startClear(tick, pending.nextMode, pending.reason);
+        }
+        if (this.clearing) {
+            this.tickClearing(tick);
+            if (tick >= this.clearing.untilTick) this.finishClear();
+            return;
+        }
+        this.ensureBases();
         this.applyPendingCount();
         this.enforceTeams();
+        this.healInBases();
         for (const bot of this.bots) this.tickBot(bot, tick);
+        this.checkTagRound();
+    }
+
+    /**
+     * Tag: once both teams have been populated, everyone ending up on
+     * one team (conversions) decides the round -> Arena Closers clear
+     * the field and a fresh Tag round starts. A lone participant never
+     * triggers it (both teams were never populated).
+     */
+    private checkTagRound() {
+        if (this.practiceMode !== "tag") { this.tagRoundLive = false; return; }
+        const sizes = this.teamSizes();
+        if (sizes[0] > 0 && sizes[1] > 0) {
+            this.tagRoundLive = true;
+        } else if (this.tagRoundLive && sizes[0] + sizes[1] >= 2) {
+            this.tagRoundLive = false;
+            this.pendingClear = { nextMode: "tag", reason: "tag" };
+        }
+    }
+
+    /** Begin the Arena Closer sweep (announcement + yellow closers). */
+    private startClear(tick: number, nextMode: SandboxPracticeMode, reason: "switch" | "tag") {
+        this.clearing = { untilTick: tick + CLEAR_TICKS, nextMode, reason };
+        this.game.broadcastMessage(
+            reason === "tag"
+                ? "Tag 分出勝負！Arena Closer 進場清場，重新開局"
+                : "Arena Closer 進場清場，練習模式重新開始",
+            0xFFE869, 4000, "sandbox_ac_clear");
+
+        // Humans are protected during the sweep (godmode / AC form
+        // state is restored at the restart); bots are fair game and
+        // do not respawn until the fresh round.
+        this.protectedHumans = [];
+        for (const client of this.game.clients) {
+            const tank = client.camera?.cameraData.values.player;
+            if (!Entity.exists(tank) || !TankBody.isTank(tank) || tank.deletionAnimation) continue;
+            this.protectedHumans.push({
+                tank,
+                wasInvulnerable: tank.isInvulnerable,
+                wasACForm: tank.arenaCloserForm,
+            });
+            if (!tank.arenaCloserForm) tank.setInvulnerability(true);
+        }
+        for (const bot of this.bots) {
+            bot.inputs.flags = 0;
+            bot.inputs.movement.set({ x: 0, y: 0 });
+            bot.target = null;
+            bot.farmTarget = null;
+        }
+
+        // Spawn the closers around the participants so the sweep is
+        // visible where the action is, not across a 22300 map.
+        const centroid = this.participantCentroid();
+        const baseAngle = Math.random() * Math.PI * 2;
+        this.closers = [];
+        for (let i = 0; i < CLEAR_CLOSERS; ++i) {
+            const ac = new ArenaCloser(this.game);
+            const angle = baseAngle + (i / CLEAR_CLOSERS) * Math.PI * 2;
+            ac.positionData.values.x = this.clampToArena(centroid.x + Math.cos(angle) * 1000, this.arena.width);
+            ac.positionData.values.y = this.clampToArena(centroid.y + Math.sin(angle) * 1000, this.arena.height);
+            ac.positionData.values.angle = angle + Math.PI;
+            // Driven manually in tickClearing; possessed stops the
+            // built-in AI from overriding the sweep inputs.
+            ac.ai.state = AIState.possessed;
+            this.closers.push(ac);
+        }
+    }
+
+    private clampToArena(value: number, extent: number): number {
+        const bound = Math.max(0, extent / 2 - 300);
+        return Math.max(-bound, Math.min(bound, value));
+    }
+
+    private participantCentroid(): { x: number, y: number } {
+        let x = 0, y = 0, n = 0;
+        const add = (tank: any) => {
+            if (Entity.exists(tank) && TankBody.isTank(tank) && !tank.deletionAnimation) {
+                x += tank.positionData.values.x;
+                y += tank.positionData.values.y;
+                ++n;
+            }
+        };
+        for (const client of this.game.clients) add(client.camera?.cameraData.values.player);
+        for (const bot of this.bots) add(bot.tank);
+        return n ? { x: x / n, y: y / n } : { x: 0, y: 0 };
+    }
+
+    /** Sweep: closers hunt bots (then humans for show), bots stay put. */
+    private tickClearing(tick: number) {
+        for (const bot of this.bots) {
+            bot.inputs.flags = 0;
+            bot.inputs.movement.set({ x: 0, y: 0 });
+        }
+        this.enforceTeams();
+
+        const centroid = this.participantCentroid();
+        for (let i = 0; i < this.closers.length; ++i) {
+            const ac = this.closers[i];
+            if (!Entity.exists(ac)) continue;
+            const pos = ac.positionData.values;
+            // Nearest alive bot, else nearest human, else orbit centroid.
+            let target: { x: number, y: number } | null = null;
+            let bestDist = Infinity;
+            const consider = (tank: any) => {
+                if (!Entity.exists(tank) || !TankBody.isTank(tank) || tank.deletionAnimation
+                    || tank.healthData.values.health <= 0) return;
+                const dx = tank.positionData.values.x - pos.x;
+                const dy = tank.positionData.values.y - pos.y;
+                const dist = Math.hypot(dx, dy);
+                if (dist < bestDist) { bestDist = dist; target = tank.positionData.values; }
+            };
+            for (const bot of this.bots) consider(bot.tank);
+            if (!target) {
+                for (const client of this.game.clients) {
+                    consider(client.camera?.cameraData.values.player);
+                }
+            }
+            if (!target) {
+                const angle = tick / 25 + (i / Math.max(1, this.closers.length)) * Math.PI * 2;
+                target = { x: centroid.x + Math.cos(angle) * 500, y: centroid.y + Math.sin(angle) * 500 };
+                bestDist = Math.hypot(target.x - pos.x, target.y - pos.y);
+            }
+            const dx = target.x - pos.x, dy = target.y - pos.y;
+            const dist = Math.hypot(dx, dy) || 1;
+            if (dist > 420) {
+                ac.inputs.movement.set({ x: dx / dist, y: dy / dist });
+            } else {
+                // Strafe around the target while firing.
+                ac.inputs.movement.set({ x: -dy / dist * 0.6, y: dx / dist * 0.6 });
+            }
+            ac.inputs.mouse.set({ x: target.x, y: target.y });
+            ac.inputs.flags = InputFlags.leftclick;
+        }
+    }
+
+    /**
+     * End of sweep: wipe bullets/shapes/bosses/bases and bot tanks,
+     * switch to the target mode, rebalance, respawn everyone fresh.
+     * Humans keep their tank/level/stats (teleported + healed); AC
+     * form is exited first so its restore logic runs, godmode is kept.
+     */
+    private finishClear() {
+        const nextMode = (this.clearing as { nextMode: SandboxPracticeMode }).nextMode;
+        this.clearing = null;
+        this.tagRoundLive = false;
+
+        for (const ac of this.closers) {
+            if (Entity.exists(ac)) ac.destroy(false);
+            if (Entity.exists(ac.cameraEntity)) ac.cameraEntity.delete();
+        }
+        this.closers = [];
+
+        // Wipe projectiles (bullets/drones/minions/traps/necro squares
+        // all extend Bullet; destroy(false) keeps barrel drone counts
+        // correct), shapes and bosses. ShapeManager refills fresh
+        // shapes on its next tick; BossManager respawns on schedule.
+        const entities = this.game.entities.inner;
+        const snapshot: any[] = [];
+        for (let i = 0; i <= this.game.entities.lastId; ++i) {
+            const entity = entities[i];
+            if (entity && entity.hash !== 0) snapshot.push(entity);
+        }
+        for (const entity of snapshot) {
+            if (entity.hash === 0) continue;
+            if (entity instanceof Bullet
+                || (entity.entityTags & (EntityTags.isShape | EntityTags.isBoss))) {
+                entity.destroy(false);
+            }
+        }
+        for (const base of this.practiceBases) {
+            if (Entity.exists(base)) base.destroy(false);
+        }
+        this.practiceBases = [];
+        this.basesMode = null;
+
+        // Bot slots survive (count/names); their tanks do not.
+        for (const bot of this.bots) this.despawn(bot);
+
+        this.practiceMode = nextMode;
+        this.game.enableAchievements = false;
+        this.rebalanceTeams();
+        // Bounds for the new mode right away (incl. Tag shrink reset)
+        // so bases and spawn placement use the fresh map size.
+        this.arena.applyPracticeBounds?.(nextMode);
+        this.ensureBases();
+
+        // Humans: exit AC form, restore godmode, teleport + full heal.
+        for (const client of this.game.clients) {
+            const tank = client.camera?.cameraData.values.player;
+            if (!Entity.exists(tank) || !TankBody.isTank(tank) || tank.deletionAnimation) continue;
+            const record = this.protectedHumans.find(p => p.tank === tank);
+            if (tank.arenaCloserForm) {
+                // Restores player tank/level/name and pre-AC godmode.
+                tank.toggleArenaCloserForm();
+            } else if (record && !record.wasInvulnerable) {
+                tank.setInvulnerability(false);
+            } else if (record?.wasInvulnerable) {
+                tank.setInvulnerability(true); // godmode kept
+            }
+            const idx = nextMode === "none" ? null : this.playerTeamMap.get(client) ?? null;
+            const basePos = idx !== null ? this.randomBasePosition(idx) : null;
+            const pos = basePos ?? this.arena.findSpawnLocation(this.arena.width * 0.85, this.arena.height * 0.85);
+            tank.positionData.values.x = pos.x;
+            tank.positionData.values.y = pos.y;
+            tank.velocity.set({ x: 0, y: 0 });
+            tank.healthData.health = tank.healthData.values.maxHealth;
+        }
+        this.protectedHumans = [];
+
+        for (const bot of this.bots) this.spawn(bot);
+        this.enforceTeams();
+        this.game.broadcastMessage("重新開局！", 0xFFE869, 3000, "sandbox_ac_clear");
     }
 
     private tickBot(bot: BotSlot, tick: number) {
@@ -502,13 +886,42 @@ export default class SandboxBots {
             bot.inputs.mouse.set({ x: pos.x + moveX * 300, y: pos.y + moveY * 300 });
         }
 
-        // Steer back inside the arena near the border.
-        const boundX = this.arena.width / 2 - 260;
-        const boundY = this.arena.height / 2 - 260;
-        if (pos.x > boundX) moveX -= 1.2;
-        if (pos.x < -boundX) moveX += 1.2;
-        if (pos.y > boundY) moveY -= 1.2;
-        if (pos.y < -boundY) moveY += 1.2;
+        // Practice 2/4 Teams: low-HP bots retreat to their own base,
+        // heal there (healInBases), then head back out. Aim/fire at
+        // the current target is kept while retreating.
+        if (this.hasBases && bot.teamIndex !== null) {
+            const hpFrac = tank.healthData.values.health / tank.healthData.values.maxHealth;
+            if (!bot.retreating && hpFrac < 0.35) bot.retreating = true;
+            else if (bot.retreating && hpFrac > 0.85) bot.retreating = false;
+            if (bot.retreating) {
+                const geo = this.baseGeometry(bot.teamIndex);
+                if (geo) {
+                    const dx = geo.cx - pos.x, dy = geo.cy - pos.y;
+                    const dist = Math.hypot(dx, dy);
+                    if (this.insideBase(bot.teamIndex, pos.x, pos.y) && dist < 120) {
+                        moveX = 0; moveY = 0; // sit in base and heal
+                    } else if (dist > 1) {
+                        moveX = dx / dist; moveY = dy / dist;
+                    }
+                    if (!target) {
+                        bot.inputs.mouse.set({ x: pos.x + moveX * 300, y: pos.y + moveY * 300 });
+                    }
+                }
+            }
+        } else {
+            bot.retreating = false;
+        }
+
+        // Steer back inside the arena near the border (not while
+        // retreating: bases sit on the border itself).
+        if (!bot.retreating) {
+            const boundX = this.arena.width / 2 - 260;
+            const boundY = this.arena.height / 2 - 260;
+            if (pos.x > boundX) moveX -= 1.2;
+            if (pos.x < -boundX) moveX += 1.2;
+            if (pos.y > boundY) moveY -= 1.2;
+            if (pos.y < -boundY) moveY += 1.2;
+        }
 
         const mag = Math.hypot(moveX, moveY);
         if (mag > 0.01) {
