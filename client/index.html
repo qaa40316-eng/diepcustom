@@ -72,7 +72,9 @@
           }
 
           /* Exit game menu (all modes): exit button in the top-left corner,
-             dialog directly below it, matching the reference screenshot.
+             dialog directly below it. Flat diep.io menu-button style like the
+             upgrade / game-mode menus: solid fill, thick darker border,
+             small corner radius, white bold text with a dark outline.
              Shown only while the player has a tank; see input.js. */
           #exitMenu {
             display: none;
@@ -93,32 +95,23 @@
             height: 60px;
             margin: 0;
             padding: 0;
-            border: 0;
-            border-radius: 8px;
-            background: linear-gradient(180deg, rgba(163, 163, 163, 0.95) 0%, rgba(140, 140, 140, 0.95) 55%, rgba(122, 122, 122, 0.95) 100%);
-            box-shadow:
-              inset 0 2px 0 rgba(255, 255, 255, 0.35),
-              inset 0 -3px 0 rgba(0, 0, 0, 0.22),
-              inset 2px 0 0 rgba(255, 255, 255, 0.12),
-              inset -2px 0 0 rgba(0, 0, 0, 0.10),
-              0 3px 0 rgba(0, 0, 0, 0.28),
-              0 5px 10px rgba(0, 0, 0, 0.25);
+            border: 5px solid #6E6E6E;
+            border-radius: 6px;
+            background: #999999;
+            box-sizing: border-box;
             cursor: pointer;
-            transition: filter 0.08s ease, transform 0.05s ease, box-shadow 0.05s ease;
+          }
+
+          #exitMenuButton svg {
+            filter: drop-shadow(0 2px 0 rgba(0, 0, 0, 0.30));
           }
 
           #exitMenuButton:hover {
-            filter: brightness(1.06);
+            filter: brightness(1.08);
           }
 
           #exitMenuButton:active {
-            transform: translateY(2px);
-            background: linear-gradient(180deg, rgba(128, 128, 128, 0.95) 0%, rgba(122, 122, 122, 0.95) 100%);
-            box-shadow:
-              inset 0 2px 6px rgba(0, 0, 0, 0.30),
-              inset 0 -1px 0 rgba(255, 255, 255, 0.15),
-              0 1px 0 rgba(0, 0, 0, 0.28),
-              0 2px 5px rgba(0, 0, 0, 0.25);
+            filter: brightness(0.92);
           }
 
           #exitDialog {
@@ -126,14 +119,10 @@
             width: 340px;
             max-width: calc(100vw - 24px);
             margin-top: 10px;
-            padding: 20px 22px 22px;
-            border-radius: 10px;
-            background: linear-gradient(180deg, rgba(140, 140, 140, 0.96) 0%, rgba(125, 125, 125, 0.96) 40%, rgba(112, 112, 112, 0.96) 100%);
-            box-shadow:
-              inset 0 2px 0 rgba(255, 255, 255, 0.28),
-              inset 0 -3px 0 rgba(0, 0, 0, 0.20),
-              0 4px 0 rgba(0, 0, 0, 0.22),
-              0 8px 22px rgba(0, 0, 0, 0.38);
+            padding: 18px 20px 20px;
+            border: 5px solid #5F5F5F;
+            border-radius: 8px;
+            background: rgba(128, 128, 128, 0.95);
             box-sizing: border-box;
           }
 
@@ -147,49 +136,42 @@
             color: #FFFFFF;
             font-size: 24px;
             font-weight: bold;
-            text-shadow: 0 2px 0 rgba(0, 0, 0, 0.25);
+            text-shadow:
+              -2px 0 0 rgba(0, 0, 0, 0.35), 2px 0 0 rgba(0, 0, 0, 0.35),
+              0 -2px 0 rgba(0, 0, 0, 0.35), 0 2px 0 rgba(0, 0, 0, 0.35);
           }
 
           #exitDialogClose {
-            width: 56px;
-            height: 56px;
+            width: 52px;
+            height: 52px;
             padding: 0;
-            border: 0;
-            border-radius: 8px;
-            background: linear-gradient(180deg, rgba(184, 184, 184, 0.95) 0%, rgba(160, 160, 160, 0.95) 55%, rgba(142, 142, 142, 0.95) 100%);
-            box-shadow:
-              inset 0 2px 0 rgba(255, 255, 255, 0.40),
-              inset 0 -3px 0 rgba(0, 0, 0, 0.20),
-              inset 2px 0 0 rgba(255, 255, 255, 0.14),
-              inset -2px 0 0 rgba(0, 0, 0, 0.08),
-              0 3px 0 rgba(0, 0, 0, 0.25),
-              0 5px 9px rgba(0, 0, 0, 0.22);
+            border: 5px solid #7A7A7A;
+            border-radius: 6px;
+            background: #B8B8B8;
+            box-sizing: border-box;
             color: #FFFFFF;
+            font-family: inherit;
             font-size: 20px;
             font-weight: bold;
-            text-shadow: 0 2px 0 rgba(0, 0, 0, 0.22);
+            text-shadow:
+              -2px 0 0 rgba(0, 0, 0, 0.30), 2px 0 0 rgba(0, 0, 0, 0.30),
+              0 -2px 0 rgba(0, 0, 0, 0.30), 0 2px 0 rgba(0, 0, 0, 0.30);
             cursor: pointer;
-            transition: filter 0.08s ease, transform 0.05s ease, box-shadow 0.05s ease;
           }
 
           #exitDialogClose:hover {
-            filter: brightness(1.06);
+            filter: brightness(1.08);
           }
 
           #exitDialogClose:active {
-            transform: translateY(2px);
-            background: linear-gradient(180deg, rgba(146, 146, 146, 0.95) 0%, rgba(140, 140, 140, 0.95) 100%);
-            box-shadow:
-              inset 0 2px 6px rgba(0, 0, 0, 0.28),
-              inset 0 -1px 0 rgba(255, 255, 255, 0.15),
-              0 1px 0 rgba(0, 0, 0, 0.25),
-              0 2px 5px rgba(0, 0, 0, 0.22);
+            filter: brightness(0.92);
           }
 
           #exitDialogDivider {
-            height: 2px;
+            height: 4px;
             margin: 14px 0 18px;
-            background-color: rgba(0, 0, 0, 0.18);
+            border-radius: 2px;
+            background-color: rgba(0, 0, 0, 0.20);
           }
 
           .exitDialogAction {
@@ -197,52 +179,36 @@
             width: 100%;
             height: 64px;
             padding: 0;
-            border: 0;
-            border-radius: 9px;
-            box-shadow:
-              inset 0 2px 0 rgba(255, 255, 255, 0.38),
-              inset 0 -4px 0 rgba(0, 0, 0, 0.22),
-              inset 2px 0 0 rgba(255, 255, 255, 0.14),
-              inset -2px 0 0 rgba(0, 0, 0, 0.10),
-              0 4px 0 rgba(0, 0, 0, 0.28),
-              0 7px 13px rgba(0, 0, 0, 0.28);
+            border: 5px solid;
+            border-radius: 6px;
+            box-sizing: border-box;
             color: #FFFFFF;
             font-family: inherit;
             font-size: 24px;
             font-weight: bold;
-            text-shadow: 0 2px 0 rgba(0, 0, 0, 0.25);
+            text-shadow:
+              -2px 0 0 rgba(0, 0, 0, 0.35), 2px 0 0 rgba(0, 0, 0, 0.35),
+              0 -2px 0 rgba(0, 0, 0, 0.35), 0 2px 0 rgba(0, 0, 0, 0.35);
             cursor: pointer;
-            transition: filter 0.08s ease, transform 0.05s ease, box-shadow 0.05s ease;
           }
 
           .exitDialogAction:hover {
-            filter: brightness(1.07);
+            filter: brightness(1.08);
           }
 
           .exitDialogAction:active {
-            transform: translateY(3px);
-            box-shadow:
-              inset 0 3px 8px rgba(0, 0, 0, 0.32),
-              inset 0 -1px 0 rgba(255, 255, 255, 0.18),
-              0 1px 0 rgba(0, 0, 0, 0.28),
-              0 3px 6px rgba(0, 0, 0, 0.28);
+            filter: brightness(0.92);
           }
 
           #exitConfirm {
-            background: linear-gradient(180deg, #F26065 0%, #E5484D 52%, #C93439 100%);
+            background: #F14E54;
+            border-color: #B93A3F;
             margin-bottom: 14px;
           }
 
-          #exitConfirm:active {
-            background: linear-gradient(180deg, #D63E43 0%, #C93439 100%);
-          }
-
           #exitCancel {
-            background: linear-gradient(180deg, #35B2EC 0%, #1B9BD8 52%, #1282B8 100%);
-          }
-
-          #exitCancel:active {
-            background: linear-gradient(180deg, #178CC2 0%, #1282B8 100%);
+            background: #00B2E1;
+            border-color: #0085A8;
           }
 
         </style>
