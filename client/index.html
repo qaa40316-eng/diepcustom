@@ -242,31 +242,63 @@
               0 -2px 0 rgba(0, 0, 0, 0.35), 0 2px 0 rgba(0, 0, 0, 0.35);
           }
 
-          .botMenuButton {
-            width: 48px;
-            height: 48px;
-            padding: 0;
+          #botMenuSlider {
+            -webkit-appearance: none;
+            appearance: none;
+            width: 160px;
+            height: 34px;
+            margin: 0;
+            background: transparent;
+            cursor: pointer;
+          }
+
+          #botMenuSlider::-webkit-slider-runnable-track {
+            height: 14px;
+            border: 4px solid #4F4F4F;
+            border-radius: 7px;
+            background: #6E6E6E;
+            box-sizing: border-box;
+          }
+
+          #botMenuSlider::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            appearance: none;
+            width: 26px;
+            height: 34px;
+            margin-top: -14px;
             border: 5px solid #0085A8;
             border-radius: 6px;
             background: #00B2E1;
             box-sizing: border-box;
-            color: #FFFFFF;
-            font-family: inherit;
-            font-size: 26px;
-            font-weight: bold;
-            line-height: 1;
-            text-shadow:
-              -2px 0 0 rgba(0, 0, 0, 0.30), 2px 0 0 rgba(0, 0, 0, 0.30),
-              0 -2px 0 rgba(0, 0, 0, 0.30), 0 2px 0 rgba(0, 0, 0, 0.30);
-            cursor: pointer;
           }
 
-          .botMenuButton:hover {
+          #botMenuSlider::-moz-range-track {
+            height: 14px;
+            border: 4px solid #4F4F4F;
+            border-radius: 7px;
+            background: #6E6E6E;
+            box-sizing: border-box;
+          }
+
+          #botMenuSlider::-moz-range-thumb {
+            width: 16px;
+            height: 24px;
+            border: 5px solid #0085A8;
+            border-radius: 6px;
+            background: #00B2E1;
+            box-sizing: border-box;
+          }
+
+          #botMenuSlider:hover::-webkit-slider-thumb {
             filter: brightness(1.08);
           }
 
-          .botMenuButton:active {
+          #botMenuSlider:active::-webkit-slider-thumb {
             filter: brightness(0.92);
+          }
+
+          #botMenuSlider:focus {
+            outline: none;
           }
 
           #botMenuCount {
@@ -314,9 +346,8 @@
         <!-- Sandbox AI bot panel: logic in input.js (setupInput) -->
         <div id="botMenu" aria-label="AI 機器人數量">
             <span id="botMenuLabel">AI 機器人</span>
-            <button id="botMenuMinus" class="botMenuButton" aria-label="減少機器人">−</button>
+            <input id="botMenuSlider" type="range" min="0" max="8" step="1" value="0" aria-label="AI 機器人數量">
             <span id="botMenuCount">0</span>
-            <button id="botMenuPlus" class="botMenuButton" aria-label="增加機器人">＋</button>
         </div>
         
         <!-- Third party library for dynmically modifying wasm files on the fly-->

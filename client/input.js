@@ -185,28 +185,43 @@ window.setupInput = () => {
         setTimeout(() => window.location.reload(), 150);
     };
 
-    // Sandbox AI bot panel (markup/CSS in index.html): +/- adjusts the
+    // Sandbox AI bot panel (markup/CSS in index.html): slider sets the
     // bot count 0-8 via the render-state socket; the server clamps and
     // ignores it outside Sandbox, and streams the real count back as
     // window.__botCount (loader.js) so the panel stays in sync.
     const botMenu = document.getElementById("botMenu");
     const botMenuCount = document.getElementById("botMenuCount");
-    const sendBotCount = delta => {
-        const current = typeof window.__botCount === "number" ? window.__botCount : 0;
-        const next = Math.max(0, Math.min(8, current + delta));
+    const botMenuSlider = document.getElementById("botMenuSlider");
+    let botSliderDragging = false;
+    const sendBotCount = value => {
+        const next = Math.max(0, Math.min(8, Math.round(value)));
+        botMenuCount.textContent = String(next);
+        if (next === window.__botCount) return;
         if (window.__renderStateSocket?.readyState === WebSocket.OPEN) {
             window.__renderStateSocket.send(JSON.stringify({ type: "setBotCount", count: next }));
             window.__botCount = next; // optimistic; server stream confirms
-            botMenuCount.textContent = String(next);
         }
     };
-    for (const el of botMenu.querySelectorAll("button")) {
-        el.addEventListener("mousedown", e => { e.preventDefault(); e.stopPropagation(); });
-        el.addEventListener("touchstart", e => e.stopPropagation(), { passive: true });
+    // Keep panel mouse/touch out of the canvas fire/aim handlers, but do
+    // not preventDefault: the slider needs native drag behaviour.
+    for (const type of ["mousedown", "mouseup", "click", "touchstart", "touchmove", "touchend"]) {
+        botMenu.addEventListener(type, e => e.stopPropagation(), { passive: true });
     }
-    botMenu.addEventListener("mousedown", e => e.stopPropagation());
-    document.getElementById("botMenuMinus").onclick = () => sendBotCount(-1);
-    document.getElementById("botMenuPlus").onclick = () => sendBotCount(1);
+    botMenuSlider.addEventListener("pointerdown", () => { botSliderDragging = true; });
+    const endBotSliderDrag = () => {
+        botSliderDragging = false;
+        botMenuSlider.blur(); // Space/WASD must go back to the game
+    };
+    botMenuSlider.addEventListener("pointerup", endBotSliderDrag);
+    botMenuSlider.addEventListener("pointercancel", endBotSliderDrag);
+    botMenuSlider.addEventListener("input", () => sendBotCount(Number(botMenuSlider.value)));
+    botMenuSlider.addEventListener("change", endBotSliderDrag);
+    botMenuSlider.addEventListener("keydown", e => {
+        // Arrow/Home/End adjust the slider natively; keep them out of
+        // game movement. Any other key blurs and falls through to game.
+        if ([37, 38, 39, 40, 36, 35].includes(e.keyCode)) e.stopPropagation();
+        else botMenuSlider.blur();
+    });
 
     setInterval(() => {
         let inGame = false;
@@ -215,8 +230,9 @@ window.setupInput = () => {
         if (!inGame && exitDialogOpen) closeExitDialog();
         const inSandbox = inGame && window.__scoreMode === "sandbox";
         botMenu.style.display = inSandbox ? "flex" : "none";
-        if (inSandbox && typeof window.__botCount === "number") {
+        if (inSandbox && typeof window.__botCount === "number" && !botSliderDragging) {
             botMenuCount.textContent = String(window.__botCount);
+            botMenuSlider.value = String(window.__botCount);
         }
     }, 250);
     
