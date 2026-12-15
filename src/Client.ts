@@ -141,6 +141,15 @@ export default class Client {
         this.notify(on ? "Arena Closer form: ON" : "Arena Closer form: OFF", 0x000000, 3000, "arena_closer_toggle");
     }
 
+    /** Sandbox only: set AI bot player count (0-8) via render-state panel. */
+    public setSandboxBotCount(count: number) {
+        if (this.game.gamemode !== "sandbox") return;
+        const arena: any = this.game.arena;
+        if (typeof arena.setBotCount !== "function") return;
+        const applied = arena.setBotCount(count);
+        this.notify(`AI 機器人數量：${applied}`, 0x000000, 3000, "sandbox_bots");
+    }
+
     /** Sends data to client. */
     public send(data: Uint8Array) {
         const ws = this.ws;

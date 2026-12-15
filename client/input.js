@@ -185,11 +185,39 @@ window.setupInput = () => {
         setTimeout(() => window.location.reload(), 150);
     };
 
+    // Sandbox AI bot panel (markup/CSS in index.html): +/- adjusts the
+    // bot count 0-8 via the render-state socket; the server clamps and
+    // ignores it outside Sandbox, and streams the real count back as
+    // window.__botCount (loader.js) so the panel stays in sync.
+    const botMenu = document.getElementById("botMenu");
+    const botMenuCount = document.getElementById("botMenuCount");
+    const sendBotCount = delta => {
+        const current = typeof window.__botCount === "number" ? window.__botCount : 0;
+        const next = Math.max(0, Math.min(8, current + delta));
+        if (window.__renderStateSocket?.readyState === WebSocket.OPEN) {
+            window.__renderStateSocket.send(JSON.stringify({ type: "setBotCount", count: next }));
+            window.__botCount = next; // optimistic; server stream confirms
+            botMenuCount.textContent = String(next);
+        }
+    };
+    for (const el of botMenu.querySelectorAll("button")) {
+        el.addEventListener("mousedown", e => { e.preventDefault(); e.stopPropagation(); });
+        el.addEventListener("touchstart", e => e.stopPropagation(), { passive: true });
+    }
+    botMenu.addEventListener("mousedown", e => e.stopPropagation());
+    document.getElementById("botMenuMinus").onclick = () => sendBotCount(-1);
+    document.getElementById("botMenuPlus").onclick = () => sendBotCount(1);
+
     setInterval(() => {
         let inGame = false;
         try { inGame = !!window.input.should_prevent_unload(); } catch { /* WASM not ready */ }
         exitMenu.style.display = inGame ? "block" : "none";
         if (!inGame && exitDialogOpen) closeExitDialog();
+        const inSandbox = inGame && window.__scoreMode === "sandbox";
+        botMenu.style.display = inSandbox ? "flex" : "none";
+        if (inSandbox && typeof window.__botCount === "number") {
+            botMenuCount.textContent = String(window.__botCount);
+        }
     }, 250);
     
     window.setLoadingStatus = str => loading.innerText = str;

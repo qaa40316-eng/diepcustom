@@ -1,0 +1,425 @@
+/*
+    DiepCustom - custom tank game server that shares diep.io's WebSocket protocol
+    Copyright (C) 2022 ABCxFF (github.com/ABCxFF)
+
+    This program is free software: you can redistribute it and/or modify
+    it under the terms of the GNU Affero General Public License as published
+    by the Free Software Foundation, either version 3 of the License, or
+    (at your option) any later version.
+
+    This program is distributed in the hope that it will be useful,
+    but WITHOUT ANY WARRANTY; without even the implied warranty of
+    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+    GNU Affero General Public License for more details.
+
+    You should have received a copy of the GNU Affero General Public License
+    along with this program.  If not, see <https://www.gnu.org/licenses/>
+*/
+
+import type GameServer from "../Game";
+import { Inputs } from "../Entity/AI";
+import TankBody from "../Entity/Tank/TankBody";
+import { CameraEntity } from "../Native/Camera";
+import { Entity } from "../Native/Entity";
+import TankDefinitions from "../Const/TankDefinitions";
+import { EntityTags, InputFlags, Stat, StatCount } from "../Const/Enums";
+import { maxPlayerLevel } from "../config";
+
+/**
+ * Sandbox AI bot players (max 8, count adjustable from the in-game panel).
+ *
+ * A bot is a plain TankBody driven by its own Inputs, with a bare
+ * CameraEntity holding its level/stats. It is deliberately NOT a Client:
+ * it does not count as a connected player, so the sandbox godmode
+ * single-client rule, arena sizing by client count and the global player
+ * count are unaffected, and other gamemodes never see bots.
+ *
+ * Behaviour, modelled on diep.io's sandbox bots: spawn at max level with a
+ * random endgame tank and a popular skill build, hunt players that are not
+ * in godmode / Arena Closer form (bots fight each other too, humans are
+ * preferred), farm shapes when nobody is around, and respawn after death
+ * with a new random tank.
+ */
+
+export const MAX_SANDBOX_BOTS = 8;
+/** Ticks between a bot dying and respawning (25 tps => 3s). */
+const RESPAWN_DELAY_TICKS = 75;
+/** How far a bot notices players / bosses / shapes. */
+const VIEW_RANGE = 1700;
+
+/**
+ * Popular builds, in this codebase's stat order:
+ * [MovementSpeed, Reload, BulletDamage, BulletPenetration, BulletSpeed,
+ *  BodyDamage, MaxHealth, HealthRegen]
+ * (diep.io wiki order is the reverse; e.g. the classic bullet build
+ *  0/0/0/7/7/7/7/5 wiki = 5/7/7/7/7/0/0/0 here, +5 points at level 60
+ *  into health/regen.)
+ * Every build sums to 38 = stat points at level 60
+ * (ClientCamera.calculateStatCount(60)); values are clamped to each
+ * tank's per-stat max and any shortfall is redistributed by priority.
+ */
+const BUILDS: Record<string, number[]> = {
+    bullet:   [5, 7, 7, 7, 7, 0, 3, 2],
+    sniper:   [4, 6, 7, 7, 7, 0, 5, 2],
+    destroyer:[5, 7, 7, 7, 5, 0, 5, 2],
+    drone:    [7, 7, 7, 7, 3, 0, 5, 2],
+    necro:    [7, 7, 7, 7, 3, 0, 5, 2],
+    trapper:  [5, 7, 7, 7, 5, 0, 5, 2],
+    minion:   [5, 7, 7, 7, 5, 0, 5, 2],
+    booster:  [7, 5, 7, 7, 5, 2, 3, 2],
+    rammer:   [10, 0, 0, 0, 0, 10, 10, 8],
+    blender:  [10, 0, 0, 0, 0, 12, 10, 6],
+    autosmasher: [8, 4, 4, 4, 2, 8, 6, 2],
+};
+/** Redistribution priority when a tank's stat caps clamp a build. */
+const STAT_PRIORITY: Stat[] = [
+    Stat.Reload, Stat.BulletDamage, Stat.BulletPenetration, Stat.BulletSpeed,
+    Stat.MovementSpeed, Stat.MaxHealth, Stat.HealthRegen, Stat.BodyDamage
+];
+
+/** Tank name -> build archetype + preferred fighting distance. */
+const ARCHETYPES: Record<string, { build: string, range: number }> = {};
+function archetype(build: string, range: number, names: string[]) {
+    for (const name of names) ARCHETYPES[name] = { build, range };
+}
+archetype("sniper", 950, ["Ranger", "Predator", "Assassin", "Stalker", "Hitman", "Ambusher", "Apex Predator"]);
+archetype("destroyer", 750, ["Annihilator", "Hybrid", "Glider", "Firework", "Skimmer", "Rocketeer", "Cyclone"]);
+archetype("drone", 720, ["Overlord", "Manager", "Battalion", "Boss"]);
+archetype("necro", 720, ["Necromancer", "Resurrector"]);
+archetype("trapper", 650, ["Mega Trapper", "Tri-Trapper", "Overtrapper", "Gunner Trapper", "Auto Trapper", "Overovertrapper", "Defender's Son", "Mega Gunner Trapper"]);
+archetype("minion", 700, ["Factory", "Automator"]);
+archetype("booster", 0, ["Booster", "Striker", "Tri-Angle", "Fighter", "Triple Flank"]);
+archetype("rammer", 0, ["Smasher", "Landmine", "Spike", "Mega Smasher"]);
+archetype("blender", 0, ["Blender"]);
+archetype("autosmasher", 0, ["Auto Smasher"]);
+const DEFAULT_ARCHETYPE = { build: "bullet", range: 620 };
+
+/**
+ * Random tank pool: every playable endgame tank (level requirement 45 or
+ * 60, which includes the 10th-anniversary 60s). Excludes devOnly
+ * placeholders, Decade (boss), Arena Closer / Mothership / Dominators
+ * (level requirement 0).
+ */
+const BOT_TANK_POOL: number[] = TankDefinitions
+    .map((def, id) => ({ def, id }))
+    .filter(({ def }) => !!def && !def.flags.devOnly && def.levelRequirement >= 45 && def.name !== "Decade")
+    .map(({ id }) => id);
+
+interface BotSlot {
+    name: string;
+    camera: CameraEntity | null;
+    tank: TankBody | null;
+    inputs: Inputs;
+    /** Tick at which a dead bot respawns; 0 = alive / not scheduled. */
+    respawnTick: number;
+    target: TankBody | null;
+    /** Shape/boss being farmed when no player target. */
+    farmTarget: any | null;
+    strafeDir: number;
+    strafeUntilTick: number;
+    wanderX: number;
+    wanderY: number;
+    wanderUntilTick: number;
+    aimWobblePhase: number;
+    scanOffset: number;
+}
+
+export default class SandboxBots {
+    private game: GameServer;
+    private arena: any;
+    private bots: BotSlot[] = [];
+    /**
+     * Count requested from the panel, applied on the next arena tick:
+     * spawning needs findSpawnLocation -> HashGrid.getFirstMatch, which
+     * throws outside a tick, and panel messages arrive on the
+     * render-state socket between ticks.
+     */
+    private pendingCount: number | null = null;
+
+    public constructor(game: GameServer, arena: any) {
+        this.game = game;
+        this.arena = arena;
+    }
+
+    public get count(): number {
+        return this.pendingCount ?? this.bots.length;
+    }
+
+    /** Alive bot tanks, for the leaderboard / getAlivePlayers. */
+    public aliveTanks(): TankBody[] {
+        const tanks: TankBody[] = [];
+        for (const bot of this.bots) {
+            if (bot.tank && Entity.exists(bot.tank) && !bot.tank.deletionAnimation
+                && bot.tank.healthData.values.health > 0) tanks.push(bot.tank);
+        }
+        return tanks;
+    }
+
+    /** Queue a bot count (clamped 0..MAX_SANDBOX_BOTS), applied next tick. */
+    public setCount(count: number): number {
+        this.pendingCount = Math.max(0, Math.min(MAX_SANDBOX_BOTS, Math.floor(count) || 0));
+        return this.pendingCount;
+    }
+
+    private applyPendingCount() {
+        if (this.pendingCount === null) return;
+        const wanted = this.pendingCount;
+        this.pendingCount = null;
+        while (this.bots.length < wanted) {
+            const slot: BotSlot = {
+                name: `AI機器人${this.bots.length + 1}`,
+                camera: null,
+                tank: null,
+                inputs: new Inputs(),
+                respawnTick: 0,
+                target: null,
+                farmTarget: null,
+                strafeDir: Math.random() < 0.5 ? -1 : 1,
+                strafeUntilTick: 0,
+                wanderX: 0,
+                wanderY: 0,
+                wanderUntilTick: 0,
+                aimWobblePhase: Math.random() * Math.PI * 2,
+                scanOffset: this.bots.length % 5,
+            };
+            this.bots.push(slot);
+            this.spawn(slot);
+        }
+        while (this.bots.length > wanted) {
+            const slot = this.bots.pop() as BotSlot;
+            this.despawn(slot);
+        }
+    }
+
+    private despawn(slot: BotSlot) {
+        slot.inputs.flags = 0;
+        slot.inputs.movement.set({ x: 0, y: 0 });
+        if (slot.tank && Entity.exists(slot.tank)) slot.tank.destroy(false);
+        if (slot.camera && Entity.exists(slot.camera)) slot.camera.delete();
+        slot.tank = null;
+        slot.camera = null;
+        slot.target = null;
+        slot.farmTarget = null;
+    }
+
+    private spawn(slot: BotSlot) {
+        const camera = new CameraEntity(this.game);
+        camera.relationsData.values.team = camera;
+        const tank = new TankBody(this.game, camera, slot.inputs);
+        camera.cameraData.player = tank;
+        camera.relationsData.owner = tank;
+        camera.relationsData.parent = tank;
+
+        const tankId = BOT_TANK_POOL[Math.floor(Math.random() * BOT_TANK_POOL.length)];
+        tank.setTank(tankId);
+        camera.setLevel(maxPlayerLevel);
+        this.applyBuild(camera, tank);
+        tank.nameData.name = slot.name;
+        tank.healthData.health = tank.healthData.values.maxHealth;
+
+        const pos = this.arena.findSpawnLocation(this.arena.width * 0.85, this.arena.height * 0.85);
+        tank.positionData.values.x = pos.x;
+        tank.positionData.values.y = pos.y;
+        slot.inputs.mouse.set({ x: pos.x + 100, y: pos.y });
+        slot.inputs.flags = 0;
+        slot.inputs.movement.set({ x: 0, y: 0 });
+
+        slot.camera = camera;
+        slot.tank = tank;
+        slot.target = null;
+        slot.farmTarget = null;
+        slot.respawnTick = 0;
+        slot.wanderUntilTick = 0;
+    }
+
+    private applyBuild(camera: CameraEntity, tank: TankBody) {
+        const archetype = ARCHETYPES[tank.definition.name] ?? DEFAULT_ARCHETYPE;
+        const build = [...(BUILDS[archetype.build] ?? BUILDS.bullet)];
+        const limits = tank.definition.stats.map(s => s.max);
+        let total = 0;
+        for (let i = 0; i < StatCount; ++i) {
+            build[i] = Math.min(build[i] ?? 0, limits[i] ?? 0);
+            total += build[i];
+        }
+        // Level 60 grants 38 points; top up whatever the caps clamped away.
+        let remaining = 38 - total;
+        for (const stat of STAT_PRIORITY) {
+            if (remaining <= 0) break;
+            const add = Math.min(remaining, (limits[stat] ?? 0) - build[stat]);
+            if (add > 0) { build[stat] += add; remaining -= add; }
+        }
+        for (let i: Stat = 0; i < StatCount; ++i) {
+            camera.cameraData.statLevels[i] = build[i];
+        }
+        camera.cameraData.statsAvailable = 0;
+        tank.calculateStatData();
+    }
+
+    public tick(tick: number) {
+        this.applyPendingCount();
+        for (const bot of this.bots) this.tickBot(bot, tick);
+    }
+
+    private tickBot(bot: BotSlot, tick: number) {
+        const tank = bot.tank;
+        if (!tank || !Entity.exists(tank) || tank.deletionAnimation
+            || tank.healthData.values.health <= 0) {
+            // Dead: stop firing, respawn after a short delay with a new
+            // random tank. (TankBody.onDeath already deleted the bare
+            // camera because there is no client.)
+            bot.inputs.flags = 0;
+            bot.inputs.movement.set({ x: 0, y: 0 });
+            if (!bot.respawnTick) bot.respawnTick = tick + RESPAWN_DELAY_TICKS;
+            else if (tick >= bot.respawnTick) this.spawn(bot);
+            return;
+        }
+
+        const pos = tank.positionData.values;
+        const archetype = ARCHETYPES[tank.definition.name] ?? DEFAULT_ARCHETYPE;
+
+        // Drop a target that turned godmode / Arena Closer / died, right
+        // away rather than at the next scan.
+        if (bot.target && !this.isValidTarget(bot, bot.target)) bot.target = null;
+        if (bot.farmTarget && (!Entity.exists(bot.farmTarget)
+            || (bot.farmTarget as any).deletionAnimation
+            || ((bot.farmTarget as any).healthData?.values?.health ?? 0) <= 0)) bot.farmTarget = null;
+
+        if ((tick + bot.scanOffset) % 5 === 0) this.scan(bot, tank);
+
+        const target: any = bot.target ?? bot.farmTarget;
+        let moveX = 0, moveY = 0;
+        bot.inputs.flags = 0;
+
+        if (target) {
+            const tp = target.positionData.values;
+            const dx = tp.x - pos.x, dy = tp.y - pos.y;
+            const dist = Math.hypot(dx, dy) || 1;
+            const ux = dx / dist, uy = dy / dist;
+
+            // Aim with a little lead + wobble so bots are not aimbots.
+            const lead = Math.min(dist / 900, 1) * 0.8;
+            const wobble = Math.sin(tick / 17 + bot.aimWobblePhase) * 26;
+            bot.inputs.mouse.set({
+                x: tp.x + (target.velocity?.x ?? 0) * lead * 12 - uy * wobble,
+                y: tp.y + (target.velocity?.y ?? 0) * lead * 12 + ux * wobble,
+            });
+
+            const fireRange = bot.target ? VIEW_RANGE : 1000;
+            if (dist < fireRange) {
+                bot.inputs.flags |= InputFlags.leftclick;
+                // Dual-Barrel's second cannon fires on right click; Firework
+                // shells detonate on right click, pulse it periodically.
+                if (tank.definition.barrels.some(b => b.fireButton === "right")) {
+                    bot.inputs.flags |= InputFlags.rightclick;
+                } else if (tank.definition.name === "Firework" && tick % 50 < 2) {
+                    bot.inputs.flags |= InputFlags.rightclick;
+                }
+            }
+
+            const lowHp = tank.healthData.values.health < tank.healthData.values.maxHealth * 0.3;
+            if (archetype.range === 0 && bot.target && !lowHp) {
+                // Rammer / booster: charge straight at the target.
+                moveX = ux; moveY = uy;
+            } else {
+                const preferred = bot.target ? archetype.range || 620 : 460;
+                let radial = 0;
+                if (lowHp && bot.target) radial = -1;
+                else if (dist > preferred + 90) radial = 1;
+                else if (dist < preferred - 90) radial = -1;
+                if (tick >= bot.strafeUntilTick) {
+                    bot.strafeDir = Math.random() < 0.5 ? -1 : 1;
+                    bot.strafeUntilTick = tick + 75 + Math.floor(Math.random() * 75);
+                }
+                const strafe = archetype.range === 0 ? 0.25 : 0.65;
+                moveX = ux * radial - uy * strafe * bot.strafeDir;
+                moveY = uy * radial + ux * strafe * bot.strafeDir;
+            }
+        } else {
+            // Nothing to fight or farm: wander to a random point.
+            if (tick >= bot.wanderUntilTick
+                || Math.hypot(bot.wanderX - pos.x, bot.wanderY - pos.y) < 160) {
+                bot.wanderX = (Math.random() - 0.5) * this.arena.width * 0.8;
+                bot.wanderY = (Math.random() - 0.5) * this.arena.height * 0.8;
+                bot.wanderUntilTick = tick + 250;
+            }
+            const dx = bot.wanderX - pos.x, dy = bot.wanderY - pos.y;
+            const dist = Math.hypot(dx, dy) || 1;
+            moveX = dx / dist; moveY = dy / dist;
+            bot.inputs.mouse.set({ x: pos.x + moveX * 300, y: pos.y + moveY * 300 });
+        }
+
+        // Steer back inside the arena near the border.
+        const boundX = this.arena.width / 2 - 260;
+        const boundY = this.arena.height / 2 - 260;
+        if (pos.x > boundX) moveX -= 1.2;
+        if (pos.x < -boundX) moveX += 1.2;
+        if (pos.y > boundY) moveY -= 1.2;
+        if (pos.y < -boundY) moveY += 1.2;
+
+        const mag = Math.hypot(moveX, moveY);
+        if (mag > 0.01) {
+            bot.inputs.movement.set({ x: moveX / mag, y: moveY / mag });
+            // Movement direction flags: invisibility / addon logic reads
+            // these as well as the movement vector.
+            if (moveY < -0.35) bot.inputs.flags |= InputFlags.up;
+            if (moveY > 0.35) bot.inputs.flags |= InputFlags.down;
+            if (moveX < -0.35) bot.inputs.flags |= InputFlags.left;
+            if (moveX > 0.35) bot.inputs.flags |= InputFlags.right;
+        } else {
+            bot.inputs.movement.set({ x: 0, y: 0 });
+        }
+    }
+
+    private isValidTarget(bot: BotSlot, other: TankBody): boolean {
+        return other !== bot.tank
+            && Entity.exists(other)
+            && !other.deletionAnimation
+            && other.healthData.values.health > 0
+            && !other.isInvulnerable
+            && !other.arenaCloserForm;
+    }
+
+    private scan(bot: BotSlot, tank: TankBody) {
+        const pos = tank.positionData.values;
+        // Necromancer family with almost no squares should farm first.
+        const droneCount = tank.barrels.reduce((sum, b) => sum + ((b as any).droneCount || 0), 0);
+        const needsSquares = !!tank.definition.flags.canClaimSquares && droneCount < 4;
+
+        let best: TankBody | null = null;
+        let bestScore = Infinity;
+        if (!needsSquares) {
+            for (const other of this.arena.getAlivePlayers() as TankBody[]) {
+                if (!this.isValidTarget(bot, other)) continue;
+                const dx = other.positionData.values.x - pos.x;
+                const dy = other.positionData.values.y - pos.y;
+                const dist = Math.hypot(dx, dy);
+                if (dist > VIEW_RANGE) continue;
+                // Prefer human players over other bots.
+                const isHuman = !!other.cameraEntity.getClient();
+                const score = dist * (isHuman ? 0.55 : 1);
+                if (score < bestScore) { bestScore = score; best = other; }
+            }
+        }
+        bot.target = best;
+        if (best) { bot.farmTarget = null; return; }
+
+        // No player to fight: nearest boss, else nearest shape to farm.
+        let bestBoss: any = null, bestBossDist = VIEW_RANGE;
+        let bestShape: any = null, bestShapeDist = VIEW_RANGE;
+        const entities = this.game.entities.inner;
+        for (let i = 0; i <= this.game.entities.lastId; ++i) {
+            const entity: any = entities[i];
+            if (!entity || entity.hash === 0 || !entity.positionData || !entity.healthData) continue;
+            if (entity.deletionAnimation || entity.healthData.values.health <= 0) continue;
+            const isBoss = !!(entity.entityTags & EntityTags.isBoss);
+            const isShape = !!(entity.entityTags & EntityTags.isShape);
+            if (!isBoss && !isShape) continue;
+            const dx = entity.positionData.values.x - pos.x;
+            const dy = entity.positionData.values.y - pos.y;
+            const dist = Math.hypot(dx, dy);
+            if (isBoss && dist < bestBossDist) { bestBossDist = dist; bestBoss = entity; }
+            if (isShape && dist < bestShapeDist) { bestShapeDist = dist; bestShape = entity; }
+        }
+        bot.farmTarget = bestBoss ?? bestShape;
+    }
+}

@@ -20,6 +20,8 @@ import GameServer from "../Game";
 import ArenaEntity, { ArenaState } from "../Native/Arena";
 
 import ShapeManager from "../Misc/ShapeManager";
+import SandboxBots from "../Misc/SandboxBots";
+import TankBody from "../Entity/Tank/TankBody";
 import { ArenaFlags } from "../Const/Enums";
 
 /**
@@ -31,6 +33,8 @@ export class SandboxShapeManager extends ShapeManager {
         for (const client of this.game.clients) {
             if (client.camera) i += 1;
         }
+        // Bots farm shapes too; keep the field stocked for them.
+        i += (this.game.arena as SandboxArena).getBotCount?.() ?? 0;
         return Math.floor(i * 12.5);
     }
 }
@@ -44,12 +48,29 @@ export default class SandboxArena extends ArenaEntity {
     /** Limits shape count to floor(12.5 * player count) */
     protected shapes: ShapeManager = new SandboxShapeManager(this);
 
+    /** AI bot players (max 8), adjustable from the in-game panel. */
+    private bots: SandboxBots;
+
+    public setBotCount(count: number): number {
+        return this.bots.setCount(count);
+    }
+
+    public getBotCount(): number {
+        return this.bots ? this.bots.count : 0;
+    }
+
+    /** Bots count as alive players for the leaderboard / leader arrow. */
+    public override getAlivePlayers(): TankBody[] {
+        return [...super.getAlivePlayers(), ...this.bots.aliveTanks()];
+    }
+
     public constructor(game: GameServer) {
         super(game);
 
         this.arenaData.values.flags |= ArenaFlags.canUseCheats;
         this.state = ArenaState.OPEN; // Sandbox should start instantly, no countdown
         this.game.enableAchievements = false;
+        this.bots = new SandboxBots(game, this);
 
         this.setSandboxArenaSize(0);
     }
@@ -60,7 +81,10 @@ export default class SandboxArena extends ArenaEntity {
     }
 
     public tick(tick: number) {
-        this.setSandboxArenaSize(this.game.clients.size);
+        // Arena grows with bots too, so 8 max-level bots are not crammed
+        // into the single-player sandbox.
+        this.setSandboxArenaSize(this.game.clients.size + this.getBotCount());
+        this.bots.tick(tick);
 
         super.tick(tick);
     }

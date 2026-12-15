@@ -134,6 +134,8 @@ function startRenderStream(pairing: RenderPairing) {
                     ? body.scoreData.values.score
                     : cam.cameraData.values.score,
                 name: body.nameData?.values?.name ?? "",
+                // Sandbox AI bot count, so the panel stays in sync.
+                botCount: typeof arenaEntity?.getBotCount === "function" ? arenaEntity.getBotCount() : null,
                 scoreboard,
                 players
             }));
@@ -193,7 +195,11 @@ app.ws("/render-state", {
             const data = JSON.parse(Buffer.from(message).toString());
             const pairing = ws.getUserData().pairing as RenderPairing | undefined;
             if (pairing?.consumed && pairing.client && data?.type === "toggleArenaCloser") pairing.client.toggleArenaCloser();
-        } catch { /* ignore malformed messages */ }
+            // Sandbox AI bot panel: set bot count (server clamps 0-8 and
+            // ignores it outside Sandbox).
+            if (pairing?.consumed && pairing.client && data?.type === "setBotCount"
+                && typeof data.count === "number") pairing.client.setSandboxBotCount(data.count);
+        } catch (e) { util.log("render-state message error: " + (e as Error)?.stack); }
     },
     close: (ws: any) => {
         const pairing = ws.getUserData().pairing as RenderPairing | undefined;

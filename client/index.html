@@ -211,6 +211,74 @@
             border-color: #0085A8;
           }
 
+          /* Sandbox AI bot panel: below the exit button, same flat
+             diep.io menu-button style. Shown only in Sandbox while the
+             player has a tank; see input.js. */
+          #botMenu {
+            display: none;
+            position: absolute;
+            top: 84px;
+            left: 12px;
+            z-index: 10;
+            align-items: center;
+            gap: 8px;
+            padding: 10px 12px;
+            border: 5px solid #5F5F5F;
+            border-radius: 8px;
+            background: rgba(128, 128, 128, 0.95);
+            box-sizing: border-box;
+            font-family: "Ubuntu", "Microsoft JhengHei", sans-serif;
+            user-select: none;
+            -webkit-user-select: none;
+          }
+
+          #botMenuLabel {
+            color: #FFFFFF;
+            font-size: 20px;
+            font-weight: bold;
+            text-shadow:
+              -2px 0 0 rgba(0, 0, 0, 0.35), 2px 0 0 rgba(0, 0, 0, 0.35),
+              0 -2px 0 rgba(0, 0, 0, 0.35), 0 2px 0 rgba(0, 0, 0, 0.35);
+          }
+
+          .botMenuButton {
+            width: 48px;
+            height: 48px;
+            padding: 0;
+            border: 5px solid #0085A8;
+            border-radius: 6px;
+            background: #00B2E1;
+            box-sizing: border-box;
+            color: #FFFFFF;
+            font-family: inherit;
+            font-size: 26px;
+            font-weight: bold;
+            line-height: 1;
+            text-shadow:
+              -2px 0 0 rgba(0, 0, 0, 0.30), 2px 0 0 rgba(0, 0, 0, 0.30),
+              0 -2px 0 rgba(0, 0, 0, 0.30), 0 2px 0 rgba(0, 0, 0, 0.30);
+            cursor: pointer;
+          }
+
+          .botMenuButton:hover {
+            filter: brightness(1.08);
+          }
+
+          .botMenuButton:active {
+            filter: brightness(0.92);
+          }
+
+          #botMenuCount {
+            min-width: 36px;
+            text-align: center;
+            color: #FFFFFF;
+            font-size: 24px;
+            font-weight: bold;
+            text-shadow:
+              -2px 0 0 rgba(0, 0, 0, 0.35), 2px 0 0 rgba(0, 0, 0, 0.35),
+              0 -2px 0 rgba(0, 0, 0, 0.35), 0 2px 0 rgba(0, 0, 0, 0.35);
+          }
+
         </style>
 
         <link href="https://fonts.googleapis.com/css?family=Ubuntu:700" rel="stylesheet" type="text/css" />
@@ -240,6 +308,14 @@
                 <button id="exitConfirm" class="exitDialogAction">確定</button>
                 <button id="exitCancel" class="exitDialogAction">取消</button>
             </div>
+        </div>
+
+        <!-- Sandbox AI bot panel: logic in input.js (setupInput) -->
+        <div id="botMenu" aria-label="AI 機器人數量">
+            <span id="botMenuLabel">AI 機器人</span>
+            <button id="botMenuMinus" class="botMenuButton" aria-label="減少機器人">−</button>
+            <span id="botMenuCount">0</span>
+            <button id="botMenuPlus" class="botMenuButton" aria-label="增加機器人">＋</button>
         </div>
         
         <!-- Third party library for dynmically modifying wasm files on the fly-->
