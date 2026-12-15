@@ -37,13 +37,11 @@ import { maxPlayerLevel } from "../config";
  * Behaviour, modelled on diep.io's sandbox bots: spawn at max level with a
  * random endgame tank and a popular skill build, hunt players that are not
  * in godmode / Arena Closer form (bots fight each other too, humans are
- * preferred), farm shapes when nobody is around, and respawn after death
+ * preferred), farm shapes when nobody is around, and respawn immediately after death
  * with a new random tank.
  */
 
 export const MAX_SANDBOX_BOTS = 8;
-/** Ticks between a bot dying and respawning (25 tps => 3s). */
-const RESPAWN_DELAY_TICKS = 75;
 /** How far a bot notices players / bosses / shapes. */
 const VIEW_RANGE = 1700;
 
@@ -110,8 +108,6 @@ interface BotSlot {
     camera: CameraEntity | null;
     tank: TankBody | null;
     inputs: Inputs;
-    /** Tick at which a dead bot respawns; 0 = alive / not scheduled. */
-    respawnTick: number;
     target: TankBody | null;
     /** Shape/boss being farmed when no player target. */
     farmTarget: any | null;
@@ -171,7 +167,6 @@ export default class SandboxBots {
                 camera: null,
                 tank: null,
                 inputs: new Inputs(),
-                respawnTick: 0,
                 target: null,
                 farmTarget: null,
                 strafeDir: Math.random() < 0.5 ? -1 : 1,
@@ -228,7 +223,6 @@ export default class SandboxBots {
         slot.tank = tank;
         slot.target = null;
         slot.farmTarget = null;
-        slot.respawnTick = 0;
         slot.wanderUntilTick = 0;
     }
 
@@ -264,13 +258,12 @@ export default class SandboxBots {
         const tank = bot.tank;
         if (!tank || !Entity.exists(tank) || tank.deletionAnimation
             || tank.healthData.values.health <= 0) {
-            // Dead: stop firing, respawn after a short delay with a new
-            // random tank. (TankBody.onDeath already deleted the bare
-            // camera because there is no client.)
+            // Dead: respawn immediately (same tick) with a new random
+            // tank. (TankBody.onDeath already deleted the bare camera
+            // because there is no client.)
             bot.inputs.flags = 0;
             bot.inputs.movement.set({ x: 0, y: 0 });
-            if (!bot.respawnTick) bot.respawnTick = tick + RESPAWN_DELAY_TICKS;
-            else if (tick >= bot.respawnTick) this.spawn(bot);
+            this.spawn(bot);
             return;
         }
 
