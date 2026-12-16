@@ -18,10 +18,10 @@
 
 
 // Seasonal effect (per-client, localStorage "seasonalEffect"):
-// Christmas gift shapes + snow-capped tanks, drawn client-side only.
+// Christmas gift shapes + candy-swirl tanks, drawn client-side only.
 // Performance: NO extra entities (1000 XP shapes stay 1000 entities).
 // Gift colours are a local palette override in Module.loadColors;
-// ribbon cross / snow cap are painted in the canvas fill() wrapper
+// ribbon cross / candy swirl are painted in the canvas fill() wrapper
 // below, only for shapes/tanks actually drawn on screen. Other
 // players are unaffected; the server never hears about the setting.
 window.__seasonalEffect = (() => {
@@ -30,8 +30,8 @@ window.__seasonalEffect = (() => {
 })();
 // Gift palette by server colour index (see src/Const/Enums.ts):
 // 8 square=red, 9 triangle=green, 10 pentagon=gold, 11 crasher=white,
-// 18 hexagon=crimson. Shiny (7) deliberately untouched.
-window.__christmasPalette = { 8: 0xD62828, 9: 0x1B8A4B, 10: 0xF2B705, 11: 0xF5F5F5, 18: 0xC1121F };
+// 18 hexagon=deep red. Shiny (7) deliberately untouched.
+window.__christmasPalette = { 8: 0xD62828, 9: 0x1B8A4B, 10: 0xF2B705, 11: 0xF5F5F5, 18: 0x9D0C1D };
 window.__setSeasonalEffect = value => {
     window.__seasonalEffect = value === "christmas" ? "christmas" : "none";
     try { window.localStorage.setItem("seasonalEffect", window.__seasonalEffect); } catch { /* private mode */ }
@@ -39,7 +39,22 @@ window.__setSeasonalEffect = value => {
     try { if (typeof Module !== "undefined" && Module.loadColors) Module.loadColors(); } catch { /* not ready */ }
 };
 (function christmasCanvas() {
-    const giftFills = new Set(["#d62828", "#1b8a4b", "#f2b705", "#f5f5f5", "#c1121f"]);
+    const giftFills = new Set(["#d62828", "#1b8a4b", "#f2b705", "#f5f5f5", "#9d0c1d"]);
+    // Hexagon (colour index 18) sits past the original WASM palette,
+    // so net_replace_color may not take and the body can arrive in
+    // its default light-pink (or the server's light cyan). A large
+    // 6-gon in any of those fills is repainted deep red below before
+    // the ribbon goes on, instead of trusting the palette override.
+    const hexagonFills = new Set(["#9d0c1d", "#c1121f", "#35c4dc",
+        "#f177dd", "#fc7677", "#f4a7c3", "#f8bbd0", "#ffc0cb"]);
+    const isHexagonFill = style => {
+        if (hexagonFills.has(style)) return true;
+        // Any other light-pink fill (exact WASM default unknown).
+        const m = /^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/.exec(style);
+        if (!m) return false;
+        const [r, g, b] = m.slice(1).map(v => parseInt(v, 16));
+        return r > 200 && g > 110 && g < 215 && b > 140 && r > b && b > g;
+    };
     // Tank / dominator / Arena Closer / boss body colours: tank blue,
     // team blue/red/purple/green, neutral yellow (AC), fallen grey,
     // box grey, shiny green (Decade boss), necro orange, pentagon
@@ -49,10 +64,173 @@ window.__setSeasonalEffect = value => {
     const proto = CanvasRenderingContext2D.prototype;
     const origBegin = proto.beginPath, origMove = proto.moveTo,
           origLine = proto.lineTo, origArc = proto.arc, origFill = proto.fill,
-          origEllipse = proto.ellipse;
+          origEllipse = proto.ellipse, origStroke = proto.stroke;
     let points = [], circle = null;
     const on = () => window.__seasonalEffect === "christmas";
-    proto.beginPath = function (...a) { if (on()) { points = []; circle = null; } return origBegin.apply(this, a); };
+    // Diagnostics (?debugChristmas=1): the tank skin was not showing in the
+    // real game although the harness passed, so count every fill by
+    // style / point count / radius and every skip reason. A user
+    // screenshot of the overlay then shows exactly which detection
+    // step the real WASM body fill fails (colour, alpha, Path2D,
+    // radius, roundness) instead of guessing again.
+    const dbg = window.__christmasDebug = {
+        fills: 0, candy: 0, candyStroke: 0, candyFlush: 0, ribbon: 0,
+        candyVariants: [0, 0, 0], // white / white+red / white+green
+        alphaSkip: 0, path2d: 0, smallRadius: 0, notBody: 0,
+        styles: {}, examples: {}
+    };
+    const dbgOn = /[?&]debugChristmas=1\b/.test(window.location?.search || "");
+    if (dbgOn) {
+        const show = () => {
+            let el = document.getElementById("christmasDebug");
+            if (!el) {
+                el = document.createElement("div");
+                el.id = "christmasDebug";
+                el.style.cssText = "position:fixed;left:8px;bottom:8px;z-index:99999;" +
+                    "background:rgba(0,0,0,.75);color:#fff;font:12px monospace;" +
+                    "padding:8px;white-space:pre;pointer-events:none;max-width:92vw";
+                document.body.appendChild(el);
+            }
+            const top = Object.entries(dbg.styles).sort((a, b) => b[1] - a[1])
+                .slice(0, 8).map(([s, c]) => `${s} x${c} ${dbg.examples[s] || ""}`).join("\n");
+            el.textContent = `christmas=${window.__seasonalEffect} fills=${dbg.fills} ` +
+                `candy=${dbg.candy}(stroke ${dbg.candyStroke}/flush ${dbg.candyFlush}) ` +
+                `variants W/WR/WG=${dbg.candyVariants.join("/")} ribbon=${dbg.ribbon}\n` +
+                `alphaSkip=${dbg.alphaSkip} path2d=${dbg.path2d} small=${dbg.smallRadius} notBody=${dbg.notBody}\n${top}`;
+        };
+        setInterval(show, 500);
+    }
+    // Path2D support: if the WASM client fills a Path2D instead of
+    // the current path, record its geometry too (fill(path) used to
+    // be skipped entirely via the argument check).
+    const path2dGeo = typeof WeakMap !== "undefined" ? new WeakMap() : null;
+    if (typeof Path2D !== "undefined" && path2dGeo) {
+        const pp = Path2D.prototype;
+        const geo = p => {
+            let g = path2dGeo.get(p);
+            if (!g) { g = { points: [], circle: null }; path2dGeo.set(p, g); }
+            return g;
+        };
+        const oMove = pp.moveTo, oLine = pp.lineTo, oArc = pp.arc;
+        if (oMove) pp.moveTo = function (x, y) { if (on()) geo(this).points.push([x, y]); return oMove.call(this, x, y); };
+        if (oLine) pp.lineTo = function (x, y) { if (on()) geo(this).points.push([x, y]); return oLine.call(this, x, y); };
+        if (oArc) pp.arc = function (x, y, r, ...a) { if (on()) geo(this).circle = { x, y, r }; return oArc.call(this, x, y, r, ...a); };
+    }
+    // Candy swirl is deferred until after the border stroke:
+    // drawing right after fill() left the skin under the stroke (and
+    // under any same-path redraw), which may be why the earlier snow
+    // cap was invisible in game. Pending candy flushes at stroke(),
+    // or at the next beginPath() (rebuilding the body clip from the
+    // captured polygon / circle + transform) if never stroked.
+    let pendingCandy = null;
+    // Candy variants (user spec): 3 kinds randomly -- white only,
+    // white+red, white+green candy-cane circular swirl stripes.
+    // The canvas fill gives no entity id, so a variant cannot be
+    // hashed from identity; hashing position would flicker as the
+    // tank moves. Instead each on-screen body is tracked across
+    // frames by nearest predicted screen position (+ radius match)
+    // and inherits its track's variant, so a tank keeps its kind
+    // while it stays on screen. A newly seen body gets the next
+    // kind in a randomly-offset rotation (balanced 1/3 each).
+    // Limits: a tank that leaves the screen >1.5s, teleports, or
+    // crosses exactly through another same-size tank may be
+    // re-assigned / swap kinds -- unavoidable without entity ids.
+    const candyTracks = [];
+    let candyCounter = Math.floor(Math.random() * 3);
+    const assignCandyVariant = (sx, sy, sr) => {
+        const now = Date.now();
+        for (let i = candyTracks.length - 1; i >= 0; i--)
+            if (now - candyTracks[i].last > 1500) candyTracks.splice(i, 1);
+        let best = null, bestDist = Infinity;
+        for (const tr of candyTracks) {
+            const dt = Math.min(now - tr.last, 250);
+            const px = tr.x + tr.vx * dt, py = tr.y + tr.vy * dt;
+            const dist = Math.hypot(sx - px, sy - py);
+            const ratio = sr / tr.r;
+            if (dist < Math.max(70, sr * 2) && ratio > 0.55 && ratio < 1.8 &&
+                    dist < bestDist) { best = tr; bestDist = dist; }
+        }
+        if (best) {
+            const dt = now - best.last;
+            if (dt > 4) { // smooth velocity (includes camera motion)
+                best.vx = best.vx * 0.6 + ((sx - best.x) / dt) * 0.4;
+                best.vy = best.vy * 0.6 + ((sy - best.y) / dt) * 0.4;
+            }
+            best.x = sx; best.y = sy; best.r = sr; best.last = now;
+            return best.variant;
+        }
+        const variant = candyCounter++ % 3;
+        candyTracks.push({ x: sx, y: sy, vx: 0, vy: 0, r: sr, variant, last: now });
+        if (candyTracks.length > 128) candyTracks.shift();
+        return variant;
+    };
+    const candyColors = [["#ffffff"], ["#ffffff", "#d62828"], ["#ffffff", "#1b8a4b"]];
+    const drawCandy = (ctx, body, pts, clipToPath, variant = 0) => {
+        const { x, y, r } = body;
+        ctx.save();
+        if (clipToPath) ctx.clip();
+        else if (pts && pts.length >= 3) {
+            origBegin.call(ctx);
+            origMove.call(ctx, pts[0][0], pts[0][1]);
+            for (let i = 1; i < pts.length; i++) origLine.call(ctx, pts[i][0], pts[i][1]);
+            ctx.closePath(); ctx.clip();
+        } else { origBegin.call(ctx); origArc.call(ctx, x, y, r, 0, Math.PI * 2); ctx.clip(); }
+        // Candy-cane circular swirl over the ORIGINAL body colour
+        // (body is not recoloured): a thick spiral from the centre
+        // outward, clipped to the body shape, striped in the
+        // variant's colours (white / white+red / white+green).
+        // Drawn as ~10 band runs, not per-segment strokes, so 20
+        // tanks cost ~200 strokes/frame, not ~1500.
+        ctx.translate(x, y);
+        ctx.lineWidth = r * 0.3;
+        ctx.lineCap = "round";
+        ctx.lineJoin = "round";
+        const turns = 2.25, steps = 72, bands = 10;
+        const spiral = [];
+        for (let i = 0; i <= steps; i++) {
+            const t = i / steps, a = t * turns * Math.PI * 2, rad = t * r * 1.05;
+            spiral.push([Math.cos(a) * rad, Math.sin(a) * rad]);
+        }
+        const colors = candyColors[variant] || candyColors[0];
+        for (let b = 0; b < bands; b++) {
+            const from = Math.floor(b * steps / bands);
+            const to = Math.min(steps, Math.ceil((b + 1) * steps / bands));
+            ctx.strokeStyle = colors[b % colors.length];
+            origBegin.call(ctx);
+            origMove.call(ctx, spiral[from][0], spiral[from][1]);
+            for (let i = from + 1; i <= to; i++)
+                origLine.call(ctx, spiral[i][0], spiral[i][1]);
+            origStroke.call(ctx);
+        }
+        ctx.restore();
+        dbg.candy++;
+        dbg.candyVariants[variant] = (dbg.candyVariants[variant] || 0) + 1;
+    };
+    const flushCandy = () => {
+        if (!pendingCandy) return;
+        const { ctx, body, pts, transform, variant } = pendingCandy;
+        pendingCandy = null;
+        try {
+            ctx.save();
+            if (transform && ctx.setTransform) ctx.setTransform(transform);
+            drawCandy(ctx, body, pts, false, variant);
+            ctx.restore();
+            dbg.candyFlush++;
+        } catch { /* never break rendering */ }
+    };
+    proto.beginPath = function (...a) {
+        if (on()) { flushCandy(); points = []; circle = null; }
+        return origBegin.apply(this, a);
+    };
+    proto.stroke = function (...a) {
+        const result = origStroke.apply(this, a);
+        if (on() && pendingCandy && pendingCandy.ctx === this && !a.length) {
+            const { body, pts, variant } = pendingCandy;
+            pendingCandy = null;
+            try { drawCandy(this, body, pts, true, variant); dbg.candyStroke++; } catch { /* ignore */ }
+        }
+        return result;
+    };
     proto.moveTo = function (x, y) { if (on() && points.length < 96) points.push([x, y]); return origMove.call(this, x, y); };
     proto.lineTo = function (x, y) { if (on() && points.length < 96) points.push([x, y]); return origLine.call(this, x, y); };
     proto.arc = function (x, y, r, ...a) { if (on()) circle = { x, y, r }; return origArc.call(this, x, y, r, ...a); };
@@ -71,15 +249,27 @@ window.__setSeasonalEffect = value => {
     };
     proto.fill = function (...a) {
         const result = origFill.apply(this, a);
-        if (!on() || a.length || this.globalAlpha < 0.5) return result;
+        if (!on()) return result;
+        // fill(path) / fill(path, rule): geometry from Path2D record;
+        // fill("evenodd") keeps the current path.
+        let srcPoints = points, srcCircle = circle;
+        if (a.length && typeof a[0] === "object" && a[0] !== null) {
+            dbg.path2d++;
+            const g = path2dGeo?.get(a[0]);
+            if (!g) return result;
+            srcPoints = g.points; srcCircle = g.circle;
+        }
+        if (this.globalAlpha < 0.5) { dbg.alphaSkip++; return result; }
         try {
             const style = normStyle(this.fillStyle);
+            dbg.fills++;
+            dbg.styles[style] = (dbg.styles[style] || 0) + 1;
             // Screen-space scale so thresholds work under any transform.
             let scale = 1;
             try { const t = this.getTransform(); scale = Math.hypot(t.a, t.b) || 1; } catch { /* old canvas */ }
             // Dedupe consecutive / closing duplicate vertices.
             const pts = [];
-            for (const p of points) {
+            for (const p of srcPoints) {
                 const q = pts[pts.length - 1];
                 if (!q || Math.hypot(p[0] - q[0], p[1] - q[1]) > 0.01) pts.push(p);
             }
@@ -91,57 +281,99 @@ window.__setSeasonalEffect = value => {
             // The WASM client draws round bodies as many-sided polygons
             // (not arc()), so detect a body as an arc OR a >=9-gon whose
             // vertices sit at a near-constant distance from the centroid.
-            let body = circle;
-            if (!body && pts.length >= 9) {
-                let rMin = 1e9, rMax = 0;
-                for (const [x, y] of pts) {
-                    const d = Math.hypot(x - cx, y - cy);
-                    if (d < rMin) rMin = d;
-                    if (d > rMax) rMax = d;
-                }
-                if (rMax > 0 && rMin / rMax > 0.82) body = { x: cx, y: cy, r: rMax };
+            // Detection is deliberately colour-tolerant now: the exact
+            // body shade in the real client evidently was not in
+            // tankFills (the skin never showed), so any large round fill
+            // that is not a barrel/border grey or a gift shape counts,
+            // plus any large tank-coloured polygon (square Necromancer,
+            // octagon summoners, Decade decagon).
+            let body = srcCircle, rMin = 1e9, rMax = 0;
+            for (const [x, y] of pts) {
+                const d = Math.hypot(x - cx, y - cy);
+                if (d < rMin) rMin = d;
+                if (d > rMax) rMax = d;
             }
-            if (body && body.r * scale >= 17 && tankFills.has(style)) {
-                // Snow cap: white band + scalloped edge, clipped to the
-                // body path, painted right after the body fill so it sits
-                // on top of the body (border stroke still follows).
-                const { x, y, r } = body;
-                this.save(); this.clip();
-                this.fillStyle = "#ffffff";
-                this.fillRect(x - r, y - r, r * 2, r * 0.58);
-                // Scalloped lower edge via rotated squares: fillRect
-                // leaves the current path intact for the border stroke
-                // (beginPath/arc here would destroy the body path).
-                for (let i = -2; i <= 2; i++) {
-                    this.save();
-                    this.translate(x + i * r * 0.42, y - r * 0.42);
-                    this.rotate(Math.PI / 4);
-                    const s = r * 0.34;
-                    this.fillRect(-s / 2, -s / 2, s, s);
-                    this.restore();
-                }
-                this.restore();
-            } else if (!body && pts.length >= 3 && pts.length <= 8 && giftFills.has(style)) {
+            if (!body && pts.length >= 9 && rMax > 0 && rMin / rMax > 0.6)
+                body = { x: cx, y: cy, r: rMax };
+            if (!body && tankFills.has(style) && pts.length >= 3 && rMax > 0)
+                body = { x: cx, y: cy, r: rMax };
+            dbg.examples[style] =
+                `pts=${pts.length} r=${Math.round((body?.r ?? rMax) * scale)}` +
+                ` round=${rMax ? (rMin / rMax).toFixed(2) : "-"} a=${this.globalAlpha}`;
+            const noCandyFills = new Set(["#ffffff", ...giftFills]);
+            if (body && body.r * scale >= 17 && !noCandyFills.has(style) &&
+                    !(pts.length >= 3 && pts.length <= 8 && giftFills.has(style))) {
+                // Defer candy to stroke()/next beginPath() so it paints
+                // on top of the border too (see drawCandy above).
+                flushCandy();
+                let transform = null;
+                try { transform = this.getTransform(); } catch { /* old canvas */ }
+                // Screen-space centre for variant tracking (local
+                // coords alone would jump with the camera transform).
+                const t = transform || { a: 1, b: 0, c: 0, d: 1, e: 0, f: 0 };
+                const variant = assignCandyVariant(
+                    t.a * body.x + t.c * body.y + t.e,
+                    t.b * body.x + t.d * body.y + t.f,
+                    body.r * scale);
+                pendingCandy = { ctx: this, body, pts: pts.slice(), transform, variant };
+            } else if (!body && pts.length >= 3 && pts.length <= 8 &&
+                    (giftFills.has(style) ||
+                     (pts.length === 6 && isHexagonFill(style)))) {
                 // Gift ribbon: cross rotated with the shape. Orientation
-                // from the longest edge, so the ribbon arms stay parallel
-                // to the shape's sides as it spins.
-                let rMax = 0, edgeAngle = 0, edgeLen = -1;
-                for (let i = 0; i < pts.length; i++) {
-                    const [x, y] = pts[i], [nx, ny] = pts[(i + 1) % pts.length];
+                // comes from the FIRST vertex (centroid -> pts[0]), never
+                // from picking an edge: a regular polygon's edges are
+                // equal, so "longest edge" flipped between near-tied
+                // edges as the shape spun and the ribbon kept jumping /
+                // spinning on triangles, pentagons, hexagons and
+                // crashers (the square only looked stable because the
+                // first edge kept winning its ties). The WASM client
+                // emits vertices in a fixed order starting from the
+                // shape's rotation, so pts[0] tracks that rotation
+                // continuously. The per-side-count offset
+                // (pi/2 + pi/n) is the direction of the first edge, so
+                // ribbon arms stay parallel to the sides -- for the
+                // square this is exactly the old edge angle.
+                let rMax = 0;
+                for (const [x, y] of pts)
                     rMax = Math.max(rMax, Math.hypot(x - cx, y - cy));
-                    const len = Math.hypot(nx - x, ny - y);
-                    if (len > edgeLen) { edgeLen = len; edgeAngle = Math.atan2(ny - y, nx - x); }
-                }
-                if (rMax * scale >= 8) {
+                if (pts.length === 6 && style === "#1b8a4b") {
+                    // Defender trap: traps carry StyleFlags.isStar, so
+                    // the client draws a 6-point star (alternating
+                    // radii), never a plain triangle -- a green 6-gon
+                    // is a trap, not a gift triangle (hexagons are
+                    // deep red). Gift colour may change; no ribbon.
+                    dbg.notBody++;
+                } else if (rMax * scale >= 8 &&
+                        // Pink/cyan 6-gons only count as hexagons when
+                        // large; small ones keep their own colours.
+                        (giftFills.has(style) || rMax * scale >= 20)) {
+                    const n = pts.length;
+                    const ribbonAngle = Math.atan2(pts[0][1] - cy, pts[0][0] - cx)
+                        + Math.PI / 2 + Math.PI / n;
+                    // Hexagon body repaint (see hexagonFills): deep red
+                    // gift, gold ribbon. Only large 6-gons, so small
+                    // hex shields/traps in other colours are untouched;
+                    // shiny hexagons are green (index 7) and never match.
+                    const isHexagon = n === 6 && isHexagonFill(style) &&
+                        rMax * scale >= 20;
+                    if (isHexagon && style !== "#9d0c1d") {
+                        this.save();
+                        this.fillStyle = "#9d0c1d";
+                        origFill.call(this);
+                        this.restore();
+                    }
                     this.save(); this.clip();
-                    this.translate(cx, cy); this.rotate(edgeAngle);
-                    this.fillStyle = style === "#f2b705" || style === "#f5f5f5" ? "#d62828" : "#ffffff";
+                    this.translate(cx, cy); this.rotate(ribbonAngle);
+                    this.fillStyle = isHexagon ? "#f2b705"
+                        : style === "#f2b705" || style === "#f5f5f5" ? "#d62828" : "#ffffff";
                     const w = rMax * 0.34, len = rMax * 2.2;
                     this.fillRect(-w / 2, -len / 2, w, len);
                     this.fillRect(-len / 2, -w / 2, len, w);
                     this.restore();
+                    dbg.ribbon++;
                 }
-            }
+            } else if (body && body.r * scale < 17) dbg.smallRadius++;
+            else dbg.notBody++;
         } catch { /* never break WASM rendering for a skin */ }
         return result;
     };
