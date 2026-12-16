@@ -79,6 +79,7 @@ window.__setSeasonalEffect = value => {
         bodyDetected: 0, candyImmediate: 0, candyError: "", lastBody: "",
         candyVariants: [0, 0, 0], // white / white+red / white+green
         alphaSkip: 0, path2d: 0, smallRadius: 0, notBody: 0,
+        spriteAccept: 0, spriteReject: 0, lastSprite: "",
         styles: {}, examples: {}
     };
     const dbgOn = /[?&]debugChristmas=1\b/.test(window.location?.search || "");
@@ -99,7 +100,8 @@ window.__setSeasonalEffect = value => {
                 `candy=${dbg.candy}(stroke ${dbg.candyStroke}/flush ${dbg.candyFlush}) ` +
                 `variants W/WR/WG=${dbg.candyVariants.join("/")} ribbon=${dbg.ribbon}\n` +
                 `alphaSkip=${dbg.alphaSkip} path2d=${dbg.path2d} small=${dbg.smallRadius} notBody=${dbg.notBody}\n` +
-                `bodyDetected=${dbg.bodyDetected} immediate=${dbg.candyImmediate} lastBody=${dbg.lastBody} err=${dbg.candyError}\nlastReject=${dbg.lastReject || "-"}\n${top}`;
+                `bodyDetected=${dbg.bodyDetected} immediate=${dbg.candyImmediate} lastBody=${dbg.lastBody} err=${dbg.candyError}\n` +
+                `sprite accept=${dbg.spriteAccept} reject=${dbg.spriteReject} lastSprite=${dbg.lastSprite}\nlastReject=${dbg.lastReject || "-"}\n${top}`;
         };
         setInterval(show, 500);
     }
@@ -443,10 +445,134 @@ window.__setSeasonalEffect = value => {
     // under a scale transform, so a round body may reach the screen
     // as a sprite blit whose fill happened on an offscreen cache
     // (possibly before the seasonal toggle), never as a live arc
-    // fill on the main canvas. Paint the swirl over square sprite
-    // blits of tank-like size: text sprites are non-square, the
-    // minimap/full-canvas blits are far larger, bullets far smaller
-    // (same canvas-relative threshold as the fill path).
+    // fill on the main canvas.
+    //
+    // Size/aspect alone cannot tell a tank sprite from a nickname
+    // or trap sprite (all can blit near-square at tank-like size --
+    // the swirl landed on nicknames, then on traps), so candidate
+    // blits are classified by sampling the SOURCE pixels:
+    //   tank: large filled area, body/team/grey-barrel colours,
+    //         opaque centre, bbox mostly filled (circle+barrel),
+    //         left/right and top/bottom halves roughly balanced
+    //         (a barrel adds only moderate asymmetry);
+    //   nickname: mostly transparent, white text + black outline
+    //         (textLike pixels dominate, coverage/bbox-fill low);
+    //   trap: triangular/star -- bbox fill low (star) and/or
+    //         halves strongly unbalanced (triangle pointing any
+    //         way unbalances left/right or top/bottom).
+    // Sampling downscales the source rect to 32x32 on a scratch
+    // canvas; verdicts are cached in a WeakMap keyed by the source
+    // canvas + source rect, guarded by a pixel fingerprint because
+    // the WASM context pool can redraw a canvas with new content.
+    // Sampling failure fails CLOSED (no candy), so a nickname can
+    // never get a swirl just because its pixels were unreadable.
+    const spriteCache = typeof WeakMap !== "undefined" ? new WeakMap() : null;
+    let sampleCanvas = null, sampleCtx = null;
+    const classifySprite = (img, sx, sy, sw, sh) => {
+        const S = 32;
+        if (!sampleCanvas) {
+            if (typeof document === "undefined") return null;
+            sampleCanvas = document.createElement("canvas");
+            sampleCanvas.width = S; sampleCanvas.height = S;
+            sampleCtx = sampleCanvas.getContext("2d", { willReadFrequently: true });
+            if (!sampleCtx) return null;
+        }
+        sampleCtx.clearRect(0, 0, S, S);
+        origDrawImage.call(sampleCtx, img, sx, sy, sw, sh, 0, 0, S, S);
+        const data = sampleCtx.getImageData(0, 0, S, S).data;
+        // Fingerprint first: identical sprite content reuses the
+        // cached verdict without re-running the stats.
+        let fp = 0;
+        for (let i = 0; i < data.length; i += 16)
+            fp = (fp * 31 + data[i] + data[i + 3] * 7) >>> 0;
+        const key = `${sx},${sy},${sw},${sh}`;
+        let perImg = spriteCache?.get(img);
+        const hit = perImg?.get(key);
+        if (hit && hit.fp === fp) return hit;
+        let opaque = 0, bodyish = 0, textLike = 0;
+        let minX = S, maxX = -1, minY = S, maxY = -1;
+        const mask = new Uint8Array(S * S);
+        for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) {
+            const i = (y * S + x) * 4;
+            const r = data[i], g = data[i + 1], b = data[i + 2], a = data[i + 3];
+            if (a <= 96) continue;
+            opaque++;
+            mask[y * S + x] = 1;
+            if (x < minX) minX = x; if (x > maxX) maxX = x;
+            if (y < minY) minY = y; if (y > maxY) maxY = y;
+            const mx = Math.max(r, g, b), mn = Math.min(r, g, b);
+            // Body/team/AC/boss colours are saturated; barrel #999,
+            // border #555 and fallen/box greys are mid greys. White
+            // text and black outline are neither.
+            if (mx - mn > 40 || (mx - mn <= 24 && mn >= 60 && mx <= 215)) bodyish++;
+            if ((r > 235 && g > 235 && b > 235) || (r < 45 && g < 45 && b < 45)) textLike++;
+        }
+        const coverage = opaque / (S * S);
+        const bboxW = maxX >= minX ? maxX - minX + 1 : 0;
+        const bboxH = maxY >= minY ? maxY - minY + 1 : 0;
+        const bboxFill = bboxW && bboxH ? opaque / (bboxW * bboxH) : 0;
+        // Halves/centre relative to the opaque bbox, not the canvas:
+        // a tank sprite's body need not sit at the canvas centre
+        // (barrel protrusion shifts it), but within its own bbox a
+        // circle+barrel is still far more balanced than a triangle
+        // (halves ratio ~1/3 along its pointing axis).
+        let left = 0, right = 0, top = 0, bottom = 0, centre = 0, centreN = 0;
+        // Ring-sector fill: a round body fills every angular sector
+        // of an annulus around its centre; a star trap's arms leave
+        // the between-arm sectors empty in that annulus, and a
+        // triangle leaves the sectors past its slanted sides empty.
+        const sectorHit = new Array(12).fill(0), sectorN = new Array(12).fill(0);
+        if (bboxW && bboxH) {
+            const midX = (minX + maxX) / 2, midY = (minY + maxY) / 2;
+            for (let y = minY; y <= maxY; y++) for (let x = minX; x <= maxX; x++) {
+                if (Math.abs(x - midX) <= bboxW * 0.125 &&
+                        Math.abs(y - midY) <= bboxH * 0.125) {
+                    centreN++;
+                    if (mask[y * S + x]) centre++;
+                }
+                const ndx = (x - midX) / bboxW, ndy = (y - midY) / bboxH;
+                const nr = Math.hypot(ndx, ndy);
+                if (nr >= 0.38 && nr <= 0.46) {
+                    let sector = Math.floor((Math.atan2(ndy, ndx) + Math.PI) /
+                        (Math.PI * 2) * 12);
+                    if (sector > 11) sector = 11;
+                    sectorN[sector]++;
+                    if (mask[y * S + x]) sectorHit[sector]++;
+                }
+                if (!mask[y * S + x]) continue;
+                if (x < midX) left++; else right++;
+                if (y < midY) top++; else bottom++;
+            }
+        }
+        let ringMin = 1, ringHit = 0, ringN = 0;
+        for (let s = 0; s < 12; s++) {
+            ringHit += sectorHit[s]; ringN += sectorN[s];
+            if (sectorN[s] >= 3) ringMin = Math.min(ringMin, sectorHit[s] / sectorN[s]);
+        }
+        const ringFrac = ringN ? ringHit / ringN : 0;
+        const balance = opaque
+            ? Math.min(left, right) / Math.max(left, right, 1) *
+              Math.min(top, bottom) / Math.max(top, bottom, 1)
+            : 0;
+        const stats = {
+            coverage, bboxFill, balance,
+            bodyRatio: opaque ? bodyish / opaque : 0,
+            textRatio: opaque ? textLike / opaque : 0,
+            centreRatio: centreN ? centre / centreN : 0,
+            ringMin, ringFrac, bboxW: bboxW / S, bboxH: bboxH / S
+        };
+        const verdict = coverage >= 0.18 && bboxFill >= 0.48 &&
+            balance >= 0.30 && ringFrac >= 0.45 && stats.bodyRatio >= 0.6 &&
+            stats.textRatio <= 0.3 && stats.centreRatio >= 0.55 &&
+            stats.bboxW >= 0.45 && stats.bboxH >= 0.45;
+        const entry = { fp, verdict, stats };
+        if (spriteCache) {
+            if (!perImg) { perImg = new Map(); spriteCache.set(img, perImg); }
+            if (perImg.size > 8) perImg.clear();
+            perImg.set(key, entry);
+        }
+        return entry;
+    };
     if (origDrawImage) proto.drawImage = function (...a) {
         const result = origDrawImage.apply(this, a);
         if (!on() || this.globalAlpha < 0.5) return result;
@@ -454,11 +580,14 @@ window.__setSeasonalEffect = value => {
             const img = a[0];
             const iw = img?.width || 0, ih = img?.height || 0;
             if (!iw || !ih) return result;
+            let sx = 0, sy = 0, sw = iw, sh = ih;
             let dx = 0, dy = 0, dw = iw, dh = ih;
             if (a.length === 3) { dx = a[1]; dy = a[2]; }
             else if (a.length === 5) { dx = a[1]; dy = a[2]; dw = a[3]; dh = a[4]; }
-            else if (a.length === 9) { dx = a[5]; dy = a[6]; dw = a[7]; dh = a[8]; }
-            else return result;
+            else if (a.length === 9) {
+                sx = a[1]; sy = a[2]; sw = a[3]; sh = a[4];
+                dx = a[5]; dy = a[6]; dw = a[7]; dh = a[8];
+            } else return result;
             const aspect = Math.abs(dw / dh);
             if (aspect < 0.75 || aspect > 1.33) return result;
             let scale = 1, t = null;
@@ -470,6 +599,18 @@ window.__setSeasonalEffect = value => {
             // Only blits onto the visible canvas, not cache-to-cache.
             if (this.canvas && typeof document !== "undefined" &&
                     !document.contains(this.canvas)) return result;
+            // Pixel classification: tank sprite only, never nickname
+            // text or trap sprites (see classifySprite above).
+            let cls = null;
+            try { cls = classifySprite(img, sx, sy, sw, sh); }
+            catch (e) { dbg.candyError = String(e?.message || e); }
+            if (cls) dbg.lastSprite =
+                `${cls.verdict ? "tank" : "reject"} cov=${cls.stats.coverage.toFixed(2)} ` +
+                `bboxFill=${cls.stats.bboxFill.toFixed(2)} bal=${cls.stats.balance.toFixed(2)} ` +
+                `body=${cls.stats.bodyRatio.toFixed(2)} text=${cls.stats.textRatio.toFixed(2)} ` +
+                `centre=${cls.stats.centreRatio.toFixed(2)} ring=${cls.stats.ringFrac.toFixed(2)}/${cls.stats.ringMin.toFixed(2)}`;
+            if (!cls?.verdict) { dbg.spriteReject++; return result; }
+            dbg.spriteAccept++;
             const cx = dx + dw / 2, cy = dy + dh / 2, r = Math.abs(dw) / 2;
             const tt = t || { a: 1, b: 0, c: 0, d: 1, e: 0, f: 0 };
             const variant = assignCandyVariant(
