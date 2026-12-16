@@ -40,46 +40,105 @@ window.__setSeasonalEffect = value => {
 };
 (function christmasCanvas() {
     const giftFills = new Set(["#d62828", "#1b8a4b", "#f2b705", "#f5f5f5", "#c1121f"]);
-    // Tank / dominator / Arena Closer body colours (team + neutral +
-    // fallen). Barrels are grey polygons, bullets are small circles.
-    const tankFills = new Set(["#00b2e1", "#f14e54", "#bf7ff5", "#00e16e", "#ffe869", "#c0c0c0"]);
+    // Tank / dominator / Arena Closer / boss body colours: tank blue,
+    // team blue/red/purple/green, neutral yellow (AC), fallen grey,
+    // box grey, shiny green (Decade boss), necro orange, pentagon
+    // blue (Defender), crasher pink (Guardian/Summoner variants).
+    const tankFills = new Set(["#00b2e1", "#f14e54", "#bf7ff5", "#00e16e",
+        "#ffe869", "#c0c0c0", "#bbbbbb", "#8aff69", "#fcc376", "#768dfc", "#f177dd"]);
     const proto = CanvasRenderingContext2D.prototype;
     const origBegin = proto.beginPath, origMove = proto.moveTo,
-          origLine = proto.lineTo, origArc = proto.arc, origFill = proto.fill;
+          origLine = proto.lineTo, origArc = proto.arc, origFill = proto.fill,
+          origEllipse = proto.ellipse;
     let points = [], circle = null;
     const on = () => window.__seasonalEffect === "christmas";
     proto.beginPath = function (...a) { if (on()) { points = []; circle = null; } return origBegin.apply(this, a); };
-    proto.moveTo = function (x, y) { if (on() && points.length < 16) points.push([x, y]); return origMove.call(this, x, y); };
-    proto.lineTo = function (x, y) { if (on() && points.length < 16) points.push([x, y]); return origLine.call(this, x, y); };
+    proto.moveTo = function (x, y) { if (on() && points.length < 96) points.push([x, y]); return origMove.call(this, x, y); };
+    proto.lineTo = function (x, y) { if (on() && points.length < 96) points.push([x, y]); return origLine.call(this, x, y); };
     proto.arc = function (x, y, r, ...a) { if (on()) circle = { x, y, r }; return origArc.call(this, x, y, r, ...a); };
+    if (origEllipse) proto.ellipse = function (x, y, rx, ry, ...a) {
+        if (on()) circle = { x, y, r: Math.max(rx, ry) };
+        return origEllipse.call(this, x, y, rx, ry, ...a);
+    };
+    // Normalise #rgb / #rrggbb / rgb() / rgba() fill styles to #rrggbb.
+    const normStyle = raw => {
+        let style = String(raw).toLowerCase().replace(/\s/g, "");
+        const rgb = /^rgba?\((\d+),(\d+),(\d+)(?:,[\d.]+)?\)$/.exec(style);
+        if (rgb) return "#" + rgb.slice(1).map(v => (+v).toString(16).padStart(2, "0")).join("");
+        const short = /^#([0-9a-f])([0-9a-f])([0-9a-f])$/.exec(style);
+        if (short) return "#" + short.slice(1).map(v => v + v).join("");
+        return style;
+    };
     proto.fill = function (...a) {
         const result = origFill.apply(this, a);
         if (!on() || a.length || this.globalAlpha < 0.5) return result;
         try {
-            let style = String(this.fillStyle).toLowerCase().replace(/\s/g, "");
-            const rgb = /^rgb\((\d+),(\d+),(\d+)\)$/.exec(style);
-            if (rgb) style = "#" + rgb.slice(1).map(v => (+v).toString(16).padStart(2, "0")).join("");
-            if (circle && circle.r >= 20 && tankFills.has(style)) {
-                // Snow cap: white band clipped to the body circle path.
-                // clip() keeps the current path, so the WASM border
-                // stroke that follows still draws.
+            const style = normStyle(this.fillStyle);
+            // Screen-space scale so thresholds work under any transform.
+            let scale = 1;
+            try { const t = this.getTransform(); scale = Math.hypot(t.a, t.b) || 1; } catch { /* old canvas */ }
+            // Dedupe consecutive / closing duplicate vertices.
+            const pts = [];
+            for (const p of points) {
+                const q = pts[pts.length - 1];
+                if (!q || Math.hypot(p[0] - q[0], p[1] - q[1]) > 0.01) pts.push(p);
+            }
+            if (pts.length > 1 && Math.hypot(pts[0][0] - pts[pts.length - 1][0],
+                    pts[0][1] - pts[pts.length - 1][1]) <= 0.01) pts.pop();
+            let cx = 0, cy = 0;
+            for (const [x, y] of pts) { cx += x; cy += y; }
+            if (pts.length) { cx /= pts.length; cy /= pts.length; }
+            // The WASM client draws round bodies as many-sided polygons
+            // (not arc()), so detect a body as an arc OR a >=9-gon whose
+            // vertices sit at a near-constant distance from the centroid.
+            let body = circle;
+            if (!body && pts.length >= 9) {
+                let rMin = 1e9, rMax = 0;
+                for (const [x, y] of pts) {
+                    const d = Math.hypot(x - cx, y - cy);
+                    if (d < rMin) rMin = d;
+                    if (d > rMax) rMax = d;
+                }
+                if (rMax > 0 && rMin / rMax > 0.82) body = { x: cx, y: cy, r: rMax };
+            }
+            if (body && body.r * scale >= 17 && tankFills.has(style)) {
+                // Snow cap: white band + scalloped edge, clipped to the
+                // body path, painted right after the body fill so it sits
+                // on top of the body (border stroke still follows).
+                const { x, y, r } = body;
                 this.save(); this.clip();
                 this.fillStyle = "#ffffff";
-                this.fillRect(circle.x - circle.r, circle.y - circle.r, circle.r * 2, circle.r * 0.62);
-                this.restore();
-            } else if (!circle && points.length >= 3 && points.length <= 8 && giftFills.has(style)) {
-                // Gift ribbon: white/gold cross clipped to the shape.
-                let minX = 1e9, maxX = -1e9, minY = 1e9, maxY = -1e9;
-                for (const [x, y] of points) {
-                    if (x < minX) minX = x; if (x > maxX) maxX = x;
-                    if (y < minY) minY = y; if (y > maxY) maxY = y;
+                this.fillRect(x - r, y - r, r * 2, r * 0.58);
+                // Scalloped lower edge via rotated squares: fillRect
+                // leaves the current path intact for the border stroke
+                // (beginPath/arc here would destroy the body path).
+                for (let i = -2; i <= 2; i++) {
+                    this.save();
+                    this.translate(x + i * r * 0.42, y - r * 0.42);
+                    this.rotate(Math.PI / 4);
+                    const s = r * 0.34;
+                    this.fillRect(-s / 2, -s / 2, s, s);
+                    this.restore();
                 }
-                const w = maxX - minX, h = maxY - minY;
-                if (w >= 14 && h >= 14) {
+                this.restore();
+            } else if (!body && pts.length >= 3 && pts.length <= 8 && giftFills.has(style)) {
+                // Gift ribbon: cross rotated with the shape. Orientation
+                // from the longest edge, so the ribbon arms stay parallel
+                // to the shape's sides as it spins.
+                let rMax = 0, edgeAngle = 0, edgeLen = -1;
+                for (let i = 0; i < pts.length; i++) {
+                    const [x, y] = pts[i], [nx, ny] = pts[(i + 1) % pts.length];
+                    rMax = Math.max(rMax, Math.hypot(x - cx, y - cy));
+                    const len = Math.hypot(nx - x, ny - y);
+                    if (len > edgeLen) { edgeLen = len; edgeAngle = Math.atan2(ny - y, nx - x); }
+                }
+                if (rMax * scale >= 8) {
                     this.save(); this.clip();
+                    this.translate(cx, cy); this.rotate(edgeAngle);
                     this.fillStyle = style === "#f2b705" || style === "#f5f5f5" ? "#d62828" : "#ffffff";
-                    this.fillRect((minX + maxX) / 2 - w * 0.09, minY, w * 0.18, h);
-                    this.fillRect(minX, (minY + maxY) / 2 - h * 0.09, w, h * 0.18);
+                    const w = rMax * 0.34, len = rMax * 2.2;
+                    this.fillRect(-w / 2, -len / 2, w, len);
+                    this.fillRect(-len / 2, -w / 2, len, w);
                     this.restore();
                 }
             }
