@@ -98,7 +98,7 @@ window.__setSeasonalEffect = value => {
                 `candy=${dbg.candy}(stroke ${dbg.candyStroke}/flush ${dbg.candyFlush}) ` +
                 `variants W/WR/WG=${dbg.candyVariants.join("/")} ribbon=${dbg.ribbon}\n` +
                 `alphaSkip=${dbg.alphaSkip} path2d=${dbg.path2d} small=${dbg.smallRadius} notBody=${dbg.notBody}\n` +
-                `bodyDetected=${dbg.bodyDetected} immediate=${dbg.candyImmediate} lastBody=${dbg.lastBody} err=${dbg.candyError}\n${top}`;
+                `bodyDetected=${dbg.bodyDetected} immediate=${dbg.candyImmediate} lastBody=${dbg.lastBody} err=${dbg.candyError}\nlastReject=${dbg.lastReject || "-"}\n${top}`;
         };
         setInterval(show, 500);
     }
@@ -249,8 +249,8 @@ window.__setSeasonalEffect = value => {
         }
         return result;
     };
-    proto.moveTo = function (x, y) { if (on() && points.length < 96) points.push([x, y]); return origMove.call(this, x, y); };
-    proto.lineTo = function (x, y) { if (on() && points.length < 96) points.push([x, y]); return origLine.call(this, x, y); };
+    proto.moveTo = function (x, y) { if (on() && points.length < 512) points.push([x, y]); return origMove.call(this, x, y); };
+    proto.lineTo = function (x, y) { if (on() && points.length < 512) points.push([x, y]); return origLine.call(this, x, y); };
     proto.arc = function (x, y, r, ...a) { if (on()) circle = { x, y, r }; return origArc.call(this, x, y, r, ...a); };
     if (origEllipse) proto.ellipse = function (x, y, rx, ry, ...a) {
         if (on()) circle = { x, y, r: Math.max(rx, ry) };
@@ -311,7 +311,7 @@ window.__setSeasonalEffect = value => {
                 if (d < rMin) rMin = d;
                 if (d > rMax) rMax = d;
             }
-            if (!body && pts.length >= 9 && rMax > 0 && rMin / rMax > 0.6)
+            if (!body && pts.length >= 9 && rMax > 0 && rMin / rMax > 0.45)
                 body = { x: cx, y: cy, r: rMax };
             if (!body && tankFills.has(style) && pts.length >= 3 && rMax > 0)
                 body = { x: cx, y: cy, r: rMax };
@@ -319,8 +319,21 @@ window.__setSeasonalEffect = value => {
                 `pts=${pts.length} r=${Math.round((body?.r ?? rMax) * scale)}` +
                 ` round=${rMax ? (rMin / rMax).toFixed(2) : "-"} a=${this.globalAlpha}`;
             const noCandyFills = new Set(["#ffffff", ...giftFills]);
-            if (body && body.r * scale >= 12 && !noCandyFills.has(style) &&
-                    !(pts.length >= 3 && pts.length <= 8 && giftFills.has(style))) {
+            // Shiny XP shapes are #8aff69 -- the same green as the
+            // Decade boss body, which is why candy landed on shiny
+            // shapes: tankFills contains that green and any >=3-gon
+            // in a tank colour counted as a body. Polygon side count
+            // separates them: XP shapes/traps/shields are 3/5/6/7-gons
+            // (triangle/pentagon/hexagon/crasher) and never get candy;
+            // real polygon bodies are the square Necromancer (4, necro
+            // orange), octagon summoners (8, tank/team colour) and
+            // Decade (10). Arc / >=9-gon bodies are tanks as before.
+            const polygonShape = pts.length >= 3 && pts.length <= 8 &&
+                !(pts.length === 4 && style === "#fcc376") &&
+                !(pts.length === 8 && tankFills.has(style) &&
+                  style !== "#8aff69" && !giftFills.has(style));
+            if (body && body.r * scale >= 10 && !noCandyFills.has(style) &&
+                    !polygonShape) {
                 dbg.bodyDetected++;
                 dbg.lastBody = `${style} pts=${pts.length} r=${body.r.toFixed(2)}` +
                     ` scale=${scale.toFixed(2)} screenR=${(body.r * scale).toFixed(1)} a=${this.globalAlpha}`;
@@ -347,8 +360,8 @@ window.__setSeasonalEffect = value => {
                     dbg.candyImmediate++;
                 } catch (e) { dbg.candyError = String(e?.message || e); }
                 pendingCandy = { ctx: this, body, pts: pts.slice(), transform, variant };
-            } else if (!body && pts.length >= 3 && pts.length <= 8 &&
-                    (giftFills.has(style) ||
+            } else if ((!body || polygonShape) && pts.length >= 3 && pts.length <= 8 &&
+                    (giftFills.has(style) || style === "#8aff69" ||
                      (pts.length === 6 && isHexagonFill(style)))) {
                 // Gift ribbon: cross rotated with the shape. Orientation
                 // comes from the FIRST vertex (centroid -> pts[0]), never
@@ -377,7 +390,7 @@ window.__setSeasonalEffect = value => {
                 } else if (rMax * scale >= 8 &&
                         // Pink/cyan 6-gons only count as hexagons when
                         // large; small ones keep their own colours.
-                        (giftFills.has(style) || rMax * scale >= 20)) {
+                        (giftFills.has(style) || style === "#8aff69" || rMax * scale >= 20)) {
                     const n = pts.length;
                     const ribbonAngle = Math.atan2(pts[0][1] - cy, pts[0][0] - cx)
                         + Math.PI / 2 + Math.PI / n;
@@ -403,8 +416,10 @@ window.__setSeasonalEffect = value => {
                     this.restore();
                     dbg.ribbon++;
                 }
-            } else if (body && body.r * scale < 12) dbg.smallRadius++;
-            else dbg.notBody++;
+            } else if (body && body.r * scale < 10) dbg.smallRadius++;
+            else { dbg.notBody++; dbg.lastReject =
+                `${style} pts=${pts.length} body=${!!body} r=${(rMax * scale).toFixed(1)}` +
+                ` round=${rMax ? (rMin / rMax).toFixed(2) : "-"} polyShape=${polygonShape}`; }
         } catch { /* never break WASM rendering for a skin */ }
         return result;
     };
@@ -502,8 +517,8 @@ window.__setSeasonalEffect = value => {
     const knownNames = () => {
         const names = new Set();
         for (const list of [window.__playerScores, window.__scoreboardScores])
-            if (Array.isArray(list)) for (const e of list) if (e?.name) names.add(e.name);
-        if (window.__ownName) names.add(window.__ownName);
+            if (Array.isArray(list)) for (const e of list) if (e?.name) names.add(e.name.trim());
+        if (window.__ownName) names.add(window.__ownName.trim());
         return names;
     };
     const formatScore = (text, point) => {
@@ -533,7 +548,7 @@ window.__setSeasonalEffect = value => {
             // name-matched score nearest the displayed value.
             const pickByName = candidates => {
                 const named = candidates.filter(e => e && e.name
-                    && text.includes(e.name) && typeof e.score === "number"
+                    && text.includes(e.name.trim()) && typeof e.score === "number"
                     && e.score >= 1e6);
                 if (named.length === 0) return null;
                 const inBucket = named.filter(e => approxMatches(e.score, int, dec));
@@ -562,7 +577,7 @@ window.__setSeasonalEffect = value => {
                 // the WASM text catches up. Bucket match only breaks
                 // ties between same-name players.
                 const named = livePlayers()
-                    .filter(e => e && e.name === lastNameDraw.name
+                    .filter(e => e && e.name && e.name.trim() === lastNameDraw.name
                         && typeof e.score === "number" && e.score >= 1e6);
                 if (named.length > 0) {
                     const inBucket = named.filter(e => approxMatches(e.score, int, dec));
@@ -571,12 +586,12 @@ window.__setSeasonalEffect = value => {
                     return formatMillions(pool.reduce((best, e) =>
                         Math.abs(e.score - shown) < Math.abs(best.score - shown) ? e : best).score);
                 }
-                if (lastNameDraw.name === window.__ownName
+                if (lastNameDraw.name === (window.__ownName || "").trim()
                     && typeof window.__ownScore === "number"
                     && window.__ownScore >= 1e6)
                     return formatMillions(window.__ownScore);
             }
-            if (!livePlayers().some(e => e && e.name && text.includes(e.name))) {
+            if (!livePlayers().some(e => e && e.name && text.includes(e.name.trim()))) {
                 // Score text with no name inside it: leaderboard rows may
                 // draw name and score separately ("- 1.0m" right of the
                 // name, same row), above-tank score sits below the name.
@@ -600,7 +615,7 @@ window.__setSeasonalEffect = value => {
                     if (!best || dist < best.dist) best = { name: d.name, dist };
                 }
                 if (best) {
-                    const named = livePlayers().filter(e => e && e.name === best.name
+                    const named = livePlayers().filter(e => e && e.name && e.name.trim() === best.name
                         && typeof e.score === "number" && e.score >= 1e6);
                     if (named.length > 0) {
                         const inBucket = named.filter(e => approxMatches(e.score, int, dec));
@@ -609,7 +624,7 @@ window.__setSeasonalEffect = value => {
                         return formatMillions(pool.reduce((b, e) =>
                             Math.abs(e.score - shown) < Math.abs(b.score - shown) ? e : b).score);
                     }
-                    if (best.name === window.__ownName
+                    if (best.name === (window.__ownName || "").trim()
                         && typeof window.__ownScore === "number" && window.__ownScore >= 1e6
                         && scoresFresh())
                         return formatMillions(window.__ownScore);
@@ -655,6 +670,11 @@ window.__setSeasonalEffect = value => {
                 return formatMillions(stale.reduce((best, e) =>
                     Math.abs(e.score - shown) < Math.abs(best.score - shown) ? e : best).score);
             }
+            const d = window.__scoreDiag || (window.__scoreDiag = {});
+            d.padFallback = (d.padFallback || 0) + 1;
+            d.lastFallback = `no exact score for ${int}.${dec}m`
+                + ` players=${(window.__playerScores || []).length}`
+                + ` own=${window.__ownScore ?? "-"} fresh=${scoresFresh()}`;
             return `${int}.${dec}0m`;
         });
     };
@@ -678,6 +698,19 @@ window.__setSeasonalEffect = value => {
                     recentNameDraws.shift();
             }
             const formatted = formatScore(text, point);
+            // Diagnostics (?debugScores=1): count actual WASM score-text
+            // draws. If exact scores update (poll top moves) but this
+            // counter stops while the 0.1m string is unchanged, the
+            // WASM client is blitting cached text (contextDrawCanvas)
+            // and the rewrite never re-runs -- the 100k-step bug.
+            // padFallback counts draws where no exact score matched.
+            if (typeof text === "string" && /\d\.\dm\b/.test(text)) {
+                const d = window.__scoreDiag || (window.__scoreDiag = {});
+                d.scoreDraws = (d.scoreDraws || 0) + 1;
+                d.lastScoreText = text.trim();
+                d.lastFormatted = formatted.trim();
+                d.lastScoreDrawAt = performance.now();
+            }
             if (formatted === text) return original.call(this, text, ...args);
             const font = this.font;
             const sizeMatch = /(\d+(?:\.\d+)?)px/.exec(font || "");
@@ -731,7 +764,7 @@ window.__scoreDiag = { polls: 0, ok: 0, fail: 0, mode: "", players: 0, top: null
             // Own exact score from the poll when identity is known and
             // unambiguous (render-state normally supplies both).
             if (window.__ownName && Array.isArray(data.players)) {
-                const mine = data.players.filter(p => p.name === window.__ownName);
+                const mine = data.players.filter(p => p.name && p.name.trim() === window.__ownName.trim());
                 if (mine.length === 1) window.__ownScore = mine[0].score;
             }
             const d = window.__scoreDiag;
@@ -747,8 +780,12 @@ window.__scoreDiag = { polls: 0, ok: 0, fail: 0, mode: "", players: 0, top: null
             const d = window.__scoreDiag;
             const renderAge = window.__renderStateAt
                 ? `${Math.round(performance.now() - window.__renderStateAt)}ms` : "never";
+            const drawAge = d.lastScoreDrawAt
+                ? `${Math.round(performance.now() - d.lastScoreDrawAt)}ms` : "never";
             overlay.textContent = `scores poll ok ${d.ok}/${d.polls} mode=${d.mode || "-"}`
                 + ` players=${d.players}\ntop=${d.top || "-"} renderAge=${renderAge}`
+                + `\nscoreDraws=${d.scoreDraws || 0} pad=${d.padFallback || 0}`
+                + ` last=${d.lastScoreText || "-"}->${d.lastFormatted || "-"} drawAge=${drawAge}`
                 + (d.lastError ? `\nerr=${d.lastError}` : "");
         }
         setTimeout(tick, 200);

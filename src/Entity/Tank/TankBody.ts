@@ -338,7 +338,7 @@ export default class TankBody extends LivingEntity implements BarrelBase {
                 camera.cameraData.score = this.arenaCloserScore;
                 this.scoreData.score = this.arenaCloserScore;
                 this.scoreReward = 0;
-                this.nameData.name = "Arena Closer";
+                this.nameData.name = this.arenaCloserDisplayName();
                 // White name like a real Arena Closer: clear the golden
                 // highlightedName flag sandbox cheats set on the player.
                 this.nameData.flags &= ~NameFlags.highlightedName;
@@ -390,6 +390,25 @@ export default class TankBody extends LivingEntity implements BarrelBase {
         }
         this.entityState |= 1;
         return this.arenaCloserForm;
+    }
+
+    /**
+     * Display name in Arena Closer form. Past 1.00m the trailing space
+     * alternates at every 0.01m display boundary (same units formula
+     * as the client's formatMillions): the WASM client caches rendered
+     * name/score text and only redraws it when the 0.1m string, name
+     * or tank changes, so the client's exact-score rewrite (1.0m ->
+     * 1.01m) never re-ran between 100k steps -- toggling form changed
+     * name+tank, forced a redraw, and the display jumped straight to
+     * the exact value. Alternating an invisible trailing space at
+     * each 0.01m boundary invalidates that cache exactly when the
+     * two-decimal display should increment. Client name matching
+     * trims, so identity matching is unaffected.
+     */
+    public arenaCloserDisplayName(): string {
+        if (this.arenaCloserScore < 1e6) return "Arena Closer";
+        const units = Math.ceil((this.arenaCloserScore - 5000) / 10000);
+        return units % 2 ? "Arena Closer " : "Arena Closer";
     }
 
     /** See LivingEntity.receiveDamage */
@@ -501,7 +520,7 @@ export default class TankBody extends LivingEntity implements BarrelBase {
             // assignment bypassed the setter, so other clients kept showing
             // the original nickname above the tank while self HUD/leaderboard
             // (reading values) showed "Arena Closer".
-            this.nameData.values.name = "Arena Closer";
+            this.nameData.values.name = this.arenaCloserDisplayName();
             // Keep the name white: sandbox cheats set highlightedName
             // (golden font); a real Arena Closer's name is white.
             this.nameData.flags &= ~NameFlags.highlightedName;
