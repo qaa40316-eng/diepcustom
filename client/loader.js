@@ -16,6 +16,78 @@
     along with this program. If not, see <https://www.gnu.org/licenses/>
 */
 
+
+// Seasonal effect (per-client, localStorage "seasonalEffect"):
+// Christmas gift shapes + snow-capped tanks, drawn client-side only.
+// Performance: NO extra entities (1000 XP shapes stay 1000 entities).
+// Gift colours are a local palette override in Module.loadColors;
+// ribbon cross / snow cap are painted in the canvas fill() wrapper
+// below, only for shapes/tanks actually drawn on screen. Other
+// players are unaffected; the server never hears about the setting.
+window.__seasonalEffect = (() => {
+    try { return window.localStorage.getItem("seasonalEffect") === "christmas" ? "christmas" : "none"; }
+    catch { return "none"; }
+})();
+// Gift palette by server colour index (see src/Const/Enums.ts):
+// 8 square=red, 9 triangle=green, 10 pentagon=gold, 11 crasher=white,
+// 18 hexagon=crimson. Shiny (7) deliberately untouched.
+window.__christmasPalette = { 8: 0xD62828, 9: 0x1B8A4B, 10: 0xF2B705, 11: 0xF5F5F5, 18: 0xC1121F };
+window.__setSeasonalEffect = value => {
+    window.__seasonalEffect = value === "christmas" ? "christmas" : "none";
+    try { window.localStorage.setItem("seasonalEffect", window.__seasonalEffect); } catch { /* private mode */ }
+    // Re-apply palette immediately (gift colours on/off without reload).
+    try { if (typeof Module !== "undefined" && Module.loadColors) Module.loadColors(); } catch { /* not ready */ }
+};
+(function christmasCanvas() {
+    const giftFills = new Set(["#d62828", "#1b8a4b", "#f2b705", "#f5f5f5", "#c1121f"]);
+    // Tank / dominator / Arena Closer body colours (team + neutral +
+    // fallen). Barrels are grey polygons, bullets are small circles.
+    const tankFills = new Set(["#00b2e1", "#f14e54", "#bf7ff5", "#00e16e", "#ffe869", "#c0c0c0"]);
+    const proto = CanvasRenderingContext2D.prototype;
+    const origBegin = proto.beginPath, origMove = proto.moveTo,
+          origLine = proto.lineTo, origArc = proto.arc, origFill = proto.fill;
+    let points = [], circle = null;
+    const on = () => window.__seasonalEffect === "christmas";
+    proto.beginPath = function (...a) { if (on()) { points = []; circle = null; } return origBegin.apply(this, a); };
+    proto.moveTo = function (x, y) { if (on() && points.length < 16) points.push([x, y]); return origMove.call(this, x, y); };
+    proto.lineTo = function (x, y) { if (on() && points.length < 16) points.push([x, y]); return origLine.call(this, x, y); };
+    proto.arc = function (x, y, r, ...a) { if (on()) circle = { x, y, r }; return origArc.call(this, x, y, r, ...a); };
+    proto.fill = function (...a) {
+        const result = origFill.apply(this, a);
+        if (!on() || a.length || this.globalAlpha < 0.5) return result;
+        try {
+            let style = String(this.fillStyle).toLowerCase().replace(/\s/g, "");
+            const rgb = /^rgb\((\d+),(\d+),(\d+)\)$/.exec(style);
+            if (rgb) style = "#" + rgb.slice(1).map(v => (+v).toString(16).padStart(2, "0")).join("");
+            if (circle && circle.r >= 20 && tankFills.has(style)) {
+                // Snow cap: white band clipped to the body circle path.
+                // clip() keeps the current path, so the WASM border
+                // stroke that follows still draws.
+                this.save(); this.clip();
+                this.fillStyle = "#ffffff";
+                this.fillRect(circle.x - circle.r, circle.y - circle.r, circle.r * 2, circle.r * 0.62);
+                this.restore();
+            } else if (!circle && points.length >= 3 && points.length <= 8 && giftFills.has(style)) {
+                // Gift ribbon: white/gold cross clipped to the shape.
+                let minX = 1e9, maxX = -1e9, minY = 1e9, maxY = -1e9;
+                for (const [x, y] of points) {
+                    if (x < minX) minX = x; if (x > maxX) maxX = x;
+                    if (y < minY) minY = y; if (y > maxY) maxY = y;
+                }
+                const w = maxX - minX, h = maxY - minY;
+                if (w >= 14 && h >= 14) {
+                    this.save(); this.clip();
+                    this.fillStyle = style === "#f2b705" || style === "#f5f5f5" ? "#d62828" : "#ffffff";
+                    this.fillRect((minX + maxX) / 2 - w * 0.09, minY, w * 0.18, h);
+                    this.fillRect(minX, (minY + maxY) / 2 - h * 0.09, w, h * 0.18);
+                    this.restore();
+                }
+            }
+        } catch { /* never break WASM rendering for a skin */ }
+        return result;
+    };
+})();
+
 // Format leaderboard scores with two decimals (1.0m -> 1.00m).
 // Rule (user-specified): 1005000 -> 1.00m, 1005001 -> 1.01m, i.e.
 // round to 2 decimals of millions with exact halves staying down.
@@ -694,7 +766,10 @@ Module.loadChangelog = (changelog) => {
 Module.loadColors = () => {
     if(!window.input || !Module.colors) return;
     for(const [idx, color] of Object.entries(Module.colors)) {
-        window.input.execute(`net_replace_color ${idx} ${color}`);
+        // Per-client Christmas gift palette for XP shapes (see top).
+        const seasonal = window.__seasonalEffect === "christmas"
+            ? window.__christmasPalette?.[idx] : undefined;
+        window.input.execute(`net_replace_color ${idx} ${seasonal ?? color}`);
     }
 };
 

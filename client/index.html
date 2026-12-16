@@ -382,6 +382,63 @@
               0 -2px 0 rgba(0, 0, 0, 0.35), 0 2px 0 rgba(0, 0, 0, 0.35);
           }
 
+
+          /* Lobby MENU (top-left, main menu only): MENU -> 設定 ->
+             季節特效 無/聖誕節. Same flat menu-button style. */
+          #lobbyMenu {
+            display: none;
+            position: absolute;
+            top: 12px;
+            left: 12px;
+            z-index: 10;
+            font-family: "Ubuntu", "Microsoft JhengHei", sans-serif;
+            user-select: none;
+            -webkit-user-select: none;
+          }
+          #lobbyMenuPanel, #lobbySettingsPanel {
+            display: none;
+            margin-top: 8px;
+            padding: 10px;
+            border: 5px solid #5F5F5F;
+            border-radius: 8px;
+            background: rgba(128, 128, 128, 0.95);
+            box-sizing: border-box;
+          }
+          #lobbyMenuPanel.open, #lobbySettingsPanel.open { display: block; }
+          .lobbyMenuButton {
+            display: block;
+            width: 100%;
+            min-width: 180px;
+            height: 48px;
+            margin: 0 0 8px;
+            padding: 0 16px;
+            border: 5px solid #6E6E6E;
+            border-radius: 6px;
+            background: #999999;
+            box-sizing: border-box;
+            color: #FFFFFF;
+            font-family: inherit;
+            font-size: 19px;
+            font-weight: bold;
+            white-space: nowrap;
+            text-shadow: -2px 0 0 rgba(0,0,0,.35), 2px 0 0 rgba(0,0,0,.35), 0 -2px 0 rgba(0,0,0,.35), 0 2px 0 rgba(0,0,0,.35);
+            cursor: pointer;
+          }
+          .lobbyMenuButton:last-child { margin-bottom: 0; }
+          .lobbyMenuButton:hover { filter: brightness(1.08); }
+          .lobbyMenuButton:active { filter: brightness(0.92); }
+          .lobbyMenuButton.selected, #lobbyMenuToggle.open {
+            background: #00B2E1;
+            border-color: #0085A8;
+          }
+          #lobbyMenuToggle { width: auto; height: 60px; margin: 0; font-size: 22px; }
+          .lobbySettingsLabel {
+            color: #FFFFFF;
+            font-size: 19px;
+            font-weight: bold;
+            margin: 2px 2px 10px;
+            text-shadow: -2px 0 0 rgba(0,0,0,.35), 2px 0 0 rgba(0,0,0,.35), 0 -2px 0 rgba(0,0,0,.35), 0 2px 0 rgba(0,0,0,.35);
+          }
         </style>
 
         <link href="https://fonts.googleapis.com/css?family=Ubuntu:700" rel="stylesheet" type="text/css" />
@@ -392,6 +449,20 @@
         <canvas id="canvas" width="800" height="800"></canvas>
         <div style="font-family:'Ubuntu'">&nbsp;</div>
         <div id="textInputContainer"><input id="textInput"></div>
+
+
+        <!-- Lobby MENU: logic in input.js (setupInput) -->
+        <div id="lobbyMenu">
+            <button id="lobbyMenuToggle" class="lobbyMenuButton" aria-expanded="false" aria-controls="lobbyMenuPanel">MENU</button>
+            <div id="lobbyMenuPanel">
+                <button id="lobbySettingsButton" class="lobbyMenuButton">設定</button>
+            </div>
+            <div id="lobbySettingsPanel" aria-label="設定">
+                <div class="lobbySettingsLabel">季節特效</div>
+                <button class="lobbyMenuButton seasonalButton" data-seasonal="none">無</button>
+                <button class="lobbyMenuButton seasonalButton" data-seasonal="christmas">聖誕節</button>
+            </div>
+        </div>
 
         <!-- Exit game menu: logic in input.js (setupInput) -->
         <div id="exitMenu">

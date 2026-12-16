@@ -146,6 +146,59 @@ window.setupInput = () => {
 
     canvas.oncontextmenu = e => window.input.prevent_right_click() ? e.preventDefault() : null;
 
+
+    // Lobby MENU (main menu only): MENU -> 設定 -> 季節特效 無/聖誕節.
+    // Per-client setting persisted in localStorage; loader.js applies
+    // the gift palette + snow caps locally, server/other players
+    // unaffected.
+    const lobbyMenu = document.getElementById("lobbyMenu");
+    const lobbyMenuToggle = document.getElementById("lobbyMenuToggle");
+    const lobbyMenuPanel = document.getElementById("lobbyMenuPanel");
+    const lobbySettingsPanel = document.getElementById("lobbySettingsPanel");
+    const seasonalButtons = [...lobbyMenu.querySelectorAll(".seasonalButton")];
+    const syncSeasonalButtons = () => {
+        const current = window.__seasonalEffect || "none";
+        for (const btn of seasonalButtons)
+            btn.classList.toggle("selected", btn.dataset.seasonal === current);
+    };
+    const closeLobbyMenu = () => {
+        lobbyMenuToggle.classList.remove("open");
+        lobbyMenuToggle.setAttribute("aria-expanded", "false");
+        lobbyMenuPanel.classList.remove("open");
+        lobbySettingsPanel.classList.remove("open");
+    };
+    for (const el of lobbyMenu.querySelectorAll("button")) {
+        el.addEventListener("mousedown", e => { e.preventDefault(); e.stopPropagation(); });
+        el.addEventListener("touchstart", e => e.stopPropagation(), { passive: true });
+    }
+    lobbyMenu.addEventListener("mousedown", e => e.stopPropagation());
+    lobbyMenuToggle.onclick = () => {
+        const open = !lobbyMenuPanel.classList.contains("open")
+            && !lobbySettingsPanel.classList.contains("open");
+        closeLobbyMenu();
+        if (open) {
+            lobbyMenuToggle.classList.add("open");
+            lobbyMenuToggle.setAttribute("aria-expanded", "true");
+            lobbyMenuPanel.classList.add("open");
+        }
+        lobbyMenuToggle.blur();
+    };
+    document.getElementById("lobbySettingsButton").onclick = e => {
+        lobbyMenuPanel.classList.remove("open");
+        lobbySettingsPanel.classList.add("open");
+        syncSeasonalButtons();
+        e.currentTarget.blur();
+    };
+    for (const btn of seasonalButtons) {
+        btn.onclick = () => {
+            if (typeof window.__setSeasonalEffect === "function")
+                window.__setSeasonalEffect(btn.dataset.seasonal);
+            syncSeasonalButtons();
+            btn.blur();
+        };
+    }
+    syncSeasonalButtons();
+
     // Exit game menu (all modes): top-left exit button + confirm dialog
     // (markup/CSS in index.html). Visible only while the player has a tank
     // (hasTank), so it never shows on the main menu / death screen.
@@ -286,6 +339,8 @@ window.setupInput = () => {
         let inGame = false;
         try { inGame = !!window.input.should_prevent_unload(); } catch { /* WASM not ready */ }
         exitMenu.style.display = inGame ? "block" : "none";
+        lobbyMenu.style.display = inGame ? "none" : "block";
+        if (inGame) closeLobbyMenu();
         if (!inGame && exitDialogOpen) closeExitDialog();
         const inSandbox = inGame && window.__scoreMode === "sandbox";
         botMenu.style.display = inSandbox ? "flex" : "none";
