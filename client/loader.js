@@ -64,7 +64,8 @@ window.__setSeasonalEffect = value => {
     const proto = CanvasRenderingContext2D.prototype;
     const origBegin = proto.beginPath, origMove = proto.moveTo,
           origLine = proto.lineTo, origArc = proto.arc, origFill = proto.fill,
-          origEllipse = proto.ellipse, origStroke = proto.stroke;
+          origEllipse = proto.ellipse, origStroke = proto.stroke,
+          origDrawImage = proto.drawImage;
     let points = [], circle = null;
     const on = () => window.__seasonalEffect === "christmas";
     // Diagnostics (?debugChristmas=1): the tank skin was not showing in the
@@ -332,7 +333,19 @@ window.__setSeasonalEffect = value => {
                 !(pts.length === 4 && style === "#fcc376") &&
                 !(pts.length === 8 && tankFills.has(style) &&
                   style !== "#8aff69" && !giftFills.has(style));
-            if (body && body.r * scale >= 10 && !noCandyFills.has(style) &&
+            // Candy radius threshold must scale with the canvas, not
+            // be a fixed 10px: screen radius = worldSize * FOV *
+            // canvasScale, and FOV shrinks as level rises while size
+            // grows, so lvl1 product is 50*.55=27.5 vs lvl60
+            // 90*.411=37 -- on a phone canvas lvl60 clears 10px but
+            // smaller tanks fall under it (user: skin only on lvl60).
+            // 1.4% of the canvas short side sits between a lvl1 tank
+            // (~2.1% on phone, 27.5px at 1080p) and bullets/minions
+            // (bullet r~21*FOV~11.6, minion 33*FOV~14.5 at 1080p,
+            // both under 1.4% of 1080=15.1; phone 390*.014=5.5).
+            const minCandyR = Math.max(4, Math.min(
+                this.canvas?.width || 0, this.canvas?.height || 0) * 0.014);
+            if (body && body.r * scale >= minCandyR && !noCandyFills.has(style) &&
                     !polygonShape) {
                 dbg.bodyDetected++;
                 dbg.lastBody = `${style} pts=${pts.length} r=${body.r.toFixed(2)}` +
@@ -416,11 +429,56 @@ window.__setSeasonalEffect = value => {
                     this.restore();
                     dbg.ribbon++;
                 }
-            } else if (body && body.r * scale < 10) dbg.smallRadius++;
+            } else if (body && body.r * scale < minCandyR) dbg.smallRadius++;
             else { dbg.notBody++; dbg.lastReject =
                 `${style} pts=${pts.length} body=${!!body} r=${(rMax * scale).toFixed(1)}` +
                 ` round=${rMax ? (rMin / rMax).toFixed(2) : "-"} polyShape=${polygonShape}`; }
         } catch { /* never break WASM rendering for a skin */ }
+        return result;
+    };
+    // Circular tank bodies never showed candy while polygon bodies
+    // (octagon summoners, Decade decagon -- separate addon entities
+    // filled live every frame) did. The WASM client blits cached
+    // entity sprites via contextDrawCanvas -> drawImage(canvas,0,0)
+    // under a scale transform, so a round body may reach the screen
+    // as a sprite blit whose fill happened on an offscreen cache
+    // (possibly before the seasonal toggle), never as a live arc
+    // fill on the main canvas. Paint the swirl over square sprite
+    // blits of tank-like size: text sprites are non-square, the
+    // minimap/full-canvas blits are far larger, bullets far smaller
+    // (same canvas-relative threshold as the fill path).
+    if (origDrawImage) proto.drawImage = function (...a) {
+        const result = origDrawImage.apply(this, a);
+        if (!on() || this.globalAlpha < 0.5) return result;
+        try {
+            const img = a[0];
+            const iw = img?.width || 0, ih = img?.height || 0;
+            if (!iw || !ih) return result;
+            let dx = 0, dy = 0, dw = iw, dh = ih;
+            if (a.length === 3) { dx = a[1]; dy = a[2]; }
+            else if (a.length === 5) { dx = a[1]; dy = a[2]; dw = a[3]; dh = a[4]; }
+            else if (a.length === 9) { dx = a[5]; dy = a[6]; dw = a[7]; dh = a[8]; }
+            else return result;
+            const aspect = Math.abs(dw / dh);
+            if (aspect < 0.75 || aspect > 1.33) return result;
+            let scale = 1, t = null;
+            try { t = this.getTransform(); scale = Math.hypot(t.a, t.b) || 1; } catch { /* old canvas */ }
+            const screenD = Math.abs(dw) * scale;
+            const canvasMin = Math.min(this.canvas?.width || 0, this.canvas?.height || 0);
+            const minD = Math.max(8, canvasMin * 0.028);
+            if (screenD < minD || screenD > canvasMin * 0.65) return result;
+            // Only blits onto the visible canvas, not cache-to-cache.
+            if (this.canvas && typeof document !== "undefined" &&
+                    !document.contains(this.canvas)) return result;
+            const cx = dx + dw / 2, cy = dy + dh / 2, r = Math.abs(dw) / 2;
+            const tt = t || { a: 1, b: 0, c: 0, d: 1, e: 0, f: 0 };
+            const variant = assignCandyVariant(
+                tt.a * cx + tt.c * cy + tt.e,
+                tt.b * cx + tt.d * cy + tt.f, screenD / 2);
+            drawCandy(this, { x: cx, y: cy, r }, null, false, variant);
+            dbg.bodyDetected++;
+            dbg.lastBody = `sprite ${iw}x${ih} screenD=${screenD.toFixed(1)}`;
+        } catch (e) { dbg.candyError = String(e?.message || e); }
         return result;
     };
 })();
