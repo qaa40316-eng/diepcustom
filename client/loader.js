@@ -38,6 +38,17 @@ window.__setSeasonalEffect = value => {
     // Re-apply palette immediately (gift colours on/off without reload).
     try { if (typeof Module !== "undefined" && Module.loadColors) Module.loadColors(); } catch { /* not ready */ }
 };
+// API base must ignore query/hash: config.js builds API_URL from
+// location.href, so any ?debugChristmas=1 turned fetches into
+// "/?debugChristmas=1api/servers" and the client stuck on Loading.
+// Derive from origin + directory pathname instead (config.js itself
+// is not edited: the live copy carries user changes). All loader
+// API fetches use API_BASE; WebSocket URLs already use location.host.
+const API_BASE = (() => {
+    const path = window.location.pathname || "/";
+    const dir = path.endsWith("/") ? path : path.slice(0, path.lastIndexOf("/") + 1);
+    return `${window.location.origin || ""}${dir}api/`;
+})();
 (function christmasCanvas() {
     const giftFills = new Set(["#d62828", "#1b8a4b", "#f2b705", "#f5f5f5", "#9d0c1d"]);
     // Hexagon (colour index 18) sits past the original WASM palette,
@@ -172,13 +183,18 @@ window.__setSeasonalEffect = value => {
     const candyColors = [["#ffffff"], ["#ffffff", "#d62828"], ["#ffffff", "#1b8a4b"]];
     const drawCandy = (ctx, body, pts, clipToPath, variant = 0) => {
         const { x, y, r } = body;
+        const rx = body.rx || r, ry = body.ry || r;
         ctx.save();
-        if (clipToPath) ctx.clip();
-        else if (pts && pts.length >= 3) {
+        // Always rebuild the clip from captured geometry: for
+        // fill(Path2D), ctx.clip() would clip the (unrelated) current
+        // path, letting the swirl overflow as a stretched ellipse.
+        if (pts && pts.length >= 3) {
             origBegin.call(ctx);
             origMove.call(ctx, pts[0][0], pts[0][1]);
             for (let i = 1; i < pts.length; i++) origLine.call(ctx, pts[i][0], pts[i][1]);
             ctx.closePath(); ctx.clip();
+        } else if (origEllipse && rx !== ry) {
+            origBegin.call(ctx); origEllipse.call(ctx, x, y, rx, ry, 0, 0, Math.PI * 2); ctx.clip();
         } else { origBegin.call(ctx); origArc.call(ctx, x, y, r, 0, Math.PI * 2); ctx.clip(); }
         // Candy-cane circular swirl over the ORIGINAL body colour
         // (body is not recoloured): a thick spiral from the centre
@@ -187,14 +203,14 @@ window.__setSeasonalEffect = value => {
         // Drawn as ~10 band runs, not per-segment strokes, so 20
         // tanks cost ~200 strokes/frame, not ~1500.
         ctx.translate(x, y);
-        ctx.lineWidth = r * 0.3;
+        ctx.lineWidth = Math.min(rx, ry) * 0.3;
         ctx.lineCap = "round";
         ctx.lineJoin = "round";
         const turns = 2.25, steps = 72, bands = 10;
         const spiral = [];
         for (let i = 0; i <= steps; i++) {
             const t = i / steps, a = t * turns * Math.PI * 2, rad = t * r * 1.05;
-            spiral.push([Math.cos(a) * rad, Math.sin(a) * rad]);
+            spiral.push([Math.cos(a) * rad * rx / r, Math.sin(a) * rad * ry / r]);
         }
         const colors = candyColors[variant] || candyColors[0];
         for (let b = 0; b < bands; b++) {
@@ -418,10 +434,16 @@ window.__setSeasonalEffect = value => {
                     if (isHexagon && style !== "#9d0c1d") {
                         this.save();
                         this.fillStyle = "#9d0c1d";
-                        origFill.call(this);
+                        origFill.apply(this, a);
                         this.restore();
                     }
-                    this.save(); this.clip();
+                    this.save();
+                    // Rebuild clip from captured pts (fill(Path2D):
+                    // clip() alone clips the wrong current path).
+                    origBegin.call(this);
+                    origMove.call(this, pts[0][0], pts[0][1]);
+                    for (let i = 1; i < pts.length; i++) origLine.call(this, pts[i][0], pts[i][1]);
+                    this.closePath(); this.clip();
                     this.translate(cx, cy); this.rotate(ribbonAngle);
                     this.fillStyle = isHexagon ? "#f2b705"
                         : style === "#f2b705" || style === "#f5f5f5" ? "#d62828" : "#ffffff";
@@ -590,12 +612,13 @@ window.__setSeasonalEffect = value => {
             } else return result;
             const aspect = Math.abs(dw / dh);
             if (aspect < 0.75 || aspect > 1.33) return result;
-            let scale = 1, t = null;
-            try { t = this.getTransform(); scale = Math.hypot(t.a, t.b) || 1; } catch { /* old canvas */ }
+            let scale = 1, scaleY = 1, t = null;
+            try { t = this.getTransform(); scale = Math.hypot(t.a, t.b) || 1; scaleY = Math.hypot(t.c, t.d) || scale; } catch { /* old canvas */ }
             const screenD = Math.abs(dw) * scale;
+            const screenDh = Math.abs(dh) * scaleY;
             const canvasMin = Math.min(this.canvas?.width || 0, this.canvas?.height || 0);
             const minD = Math.max(8, canvasMin * 0.028);
-            if (screenD < minD || screenD > canvasMin * 0.65) return result;
+            if (Math.min(screenD, screenDh) < minD || Math.max(screenD, screenDh) > canvasMin * 0.65) return result;
             // Only blits onto the visible canvas, not cache-to-cache.
             if (this.canvas && typeof document !== "undefined" &&
                     !document.contains(this.canvas)) return result;
@@ -612,11 +635,12 @@ window.__setSeasonalEffect = value => {
             if (!cls?.verdict) { dbg.spriteReject++; return result; }
             dbg.spriteAccept++;
             const cx = dx + dw / 2, cy = dy + dh / 2, r = Math.abs(dw) / 2;
+            const ry = Math.abs(dh) / 2;
             const tt = t || { a: 1, b: 0, c: 0, d: 1, e: 0, f: 0 };
             const variant = assignCandyVariant(
                 tt.a * cx + tt.c * cy + tt.e,
                 tt.b * cx + tt.d * cy + tt.f, screenD / 2);
-            drawCandy(this, { x: cx, y: cy, r }, null, false, variant);
+            drawCandy(this, { x: cx, y: cy, r, rx: r, ry }, null, false, variant);
             dbg.bodyDetected++;
             dbg.lastBody = `sprite ${iw}x${ih} screenD=${screenD.toFixed(1)}`;
         } catch (e) { dbg.candyError = String(e?.message || e); }
@@ -1563,8 +1587,8 @@ Module.todo.push([() => {
             } catch (error) { console.warn("WASM could not be cached", error); }
             return buffer;
         })(),
-        fetch(`${API_URL}servers`).then(res => res.json()),
-        fetch(`${API_URL}tanks?v=${Date.now()}`, {cache:"no-store"}).then(res => res.json())
+        fetch(`${API_BASE}servers`).then(res => res.json()),
+        fetch(`${API_BASE}tanks?v=${Date.now()}`, {cache:"no-store"}).then(res => res.json())
     ];
 }, true]);
 
@@ -1814,17 +1838,17 @@ Module.todo.push([instance => {
 Module.todo.push([() => {
     window.Game = {
         reloadColors: async () => {
-            Module.colors = await fetch(`${API_URL}colors`).then(res => res.json());
+            Module.colors = await fetch(`${API_BASE}colors`).then(res => res.json());
             Module.loadColors();
         },
         // refetches servers & resets gamemode buttons
         reloadServers: async () => {
-            Module.servers = await fetch(`${API_URL}servers`).then(res => res.json());
+            Module.servers = await fetch(`${API_BASE}servers`).then(res => res.json());
             Module.loadGamemodeButtons();
         },
         // refetches tankdefs & resets them
         reloadTanks: async () => {
-            Module.tankDefinitions = await fetch(`${API_URL}tanks?v=${Date.now()}`, {cache:"no-store"}).then(res => res.json());
+            Module.tankDefinitions = await fetch(`${API_BASE}tanks?v=${Date.now()}`, {cache:"no-store"}).then(res => res.json());
             if(Module.tankDefinitionsTable) {
                 for(const tankDef of Module.tankDefinitionsTable) {
                     if(tankDef) Module.exports.free(tankDef);
@@ -1833,7 +1857,7 @@ Module.todo.push([() => {
             Module.loadTankDefinitions();
         },
         reloadCommands: async () => {
-            Module.commandDefinitions = await fetch(`${API_URL}commands`).then(res => res.json());
+            Module.commandDefinitions = await fetch(`${API_BASE}commands`).then(res => res.json());
             Module.loadCommands(Module.commandDefinitions); // remote
             Module.loadCommands(); // local
         },
