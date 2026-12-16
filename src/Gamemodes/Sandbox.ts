@@ -114,7 +114,7 @@ export default class SandboxArena extends ArenaEntity {
         return this.bots ? this.bots.getPracticeMode() : "none";
     }
 
-    /** Panel display mode (restart target while AC is clearing). */
+    /** Panel display mode (queued switch / Tag restart target). */
     public getDisplayPracticeMode(): SandboxPracticeMode {
         return this.bots ? this.bots.getDisplayPracticeMode() : "none";
     }
@@ -160,9 +160,9 @@ export default class SandboxArena extends ArenaEntity {
     }
 
     /**
-     * Apply a practice mode's map bounds immediately (used at the AC
-     * clear restart so bases/spawns use the fresh size; Tag shrink
-     * resets). The per-tick logic in tick() keeps it from there.
+     * Apply a practice mode's map bounds immediately (direct mode
+     * switch and Tag AC restart, so bases/spawns use the fresh
+     * size; Tag shrink resets). Per-tick logic in tick() keeps it.
      */
     public applyPracticeBounds(mode: SandboxPracticeMode) {
         if (mode === "2teams" || mode === "4teams") {

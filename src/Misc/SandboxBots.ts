@@ -163,24 +163,31 @@ export default class SandboxBots {
     private practiceBases: TeamBase[] = [];
     private basesMode: SandboxPracticeMode | null = null;
     /**
-     * Arena Closer clear/restart state. Switching practice mode (any of
-     * the four) or a decided Tag round queues a clear: yellow Arena
-     * Closers sweep in and shoot the field up for CLEAR_TICKS, then
-     * tanks/bullets/shapes/bases are wiped and the arena restarts fresh
-     * in `nextMode` (teams rebalanced, everyone respawned, Tag shrink
-     * reset). Queued between ticks (panel messages / Tag conversion),
-     * started on the next arena tick like pendingCount.
+     * Practice mode switch queued from the panel (arrives between
+     * ticks on the render-state socket). Applied directly on the next
+     * arena tick — teams/bases/map size swap immediately, no Arena
+     * Closer clear/restart for a plain mode switch.
      */
-    private pendingClear: { nextMode: SandboxPracticeMode, reason: "switch" | "tag" } | null = null;
-    private clearing: { untilTick: number, nextMode: SandboxPracticeMode, reason: "switch" | "tag" } | null = null;
+    private pendingSwitch: SandboxPracticeMode | null = null;
+    /**
+     * Arena Closer clear/restart state, Tag practice only: a decided
+     * Tag round queues a clear — yellow Arena Closers sweep in and
+     * shoot the field up for CLEAR_TICKS (humans included), then
+     * tanks/bullets/shapes/bases are wiped and a fresh Tag round
+     * starts (teams rebalanced, everyone respawned, Tag shrink
+     * reset). `nextMode` is normally "tag"; a panel switch during
+     * the sweep retargets the restart to that mode instead of
+     * interrupting the clear.
+     */
+    private pendingClear: { nextMode: SandboxPracticeMode } | null = null;
+    private clearing: { untilTick: number, nextMode: SandboxPracticeMode } | null = null;
     private closers: ArenaCloser[] = [];
     /**
-     * Humans present for a sweep, with their pre-sweep state. A
-     * mode-switch sweep protects them (teleported + healed at the
-     * restart); a decided-Tag sweep clears them too — godmode and
-     * Arena Closer form included — and they respawn fresh in the new
-     * round with tank/level/stats and their godmode setting restored
-     * from this snapshot.
+     * Humans present for a Tag sweep, with their pre-sweep state.
+     * The sweep clears them too — godmode and Arena Closer form
+     * included — and they respawn fresh in the new round with
+     * tank/level/stats and their godmode setting restored from
+     * this snapshot.
      */
     private clearHumans: {
         client: Client,
@@ -211,9 +218,10 @@ export default class SandboxBots {
         return this.practiceMode;
     }
 
-    /** Mode shown on the panel: the restart target while clearing. */
+    /** Mode shown on the panel: queued switch / Tag restart target. */
     public getDisplayPracticeMode(): SandboxPracticeMode {
-        return this.clearing?.nextMode ?? this.pendingClear?.nextMode ?? this.practiceMode;
+        return this.pendingSwitch ?? this.clearing?.nextMode
+            ?? this.pendingClear?.nextMode ?? this.practiceMode;
     }
 
     /**
@@ -224,9 +232,8 @@ export default class SandboxBots {
      * the original (updateTeamScores -> getTeamPlayers), the count
      * is alive tanks on the team: humans + bots via the sandbox
      * getAlivePlayers override, so conversions and respawns move
-     * it live. While an AC sweep is restarting into Tag the actual
-     * mode is not Tag yet, so this stays null and the team
-     * leaderboard appears with the fresh round.
+     * it live. During a Tag AC sweep the team leaderboard stays up
+     * until the fresh round starts.
      */
     public getTagScoreboardEntries(): { name: string, color: Color, count: number }[] | null {
         if (this.practiceMode !== "tag") return null;
@@ -356,25 +363,79 @@ export default class SandboxBots {
     }
 
     /**
-     * Switch practice mode. Any switch between the four modes triggers
-     * an Arena Closer clear/restart (see pendingClear): the field is
-     * wiped and the arena restarts fresh in the new mode with teams
-     * rebalanced round-robin. Re-selecting the current (or already
-     * queued) mode is a no-op. Achievements stay off: Sandbox disables
-     * them for the whole game server, practice included.
+     * Switch practice mode directly: queued here (panel messages
+     * arrive between ticks) and applied on the next arena tick by
+     * applyPendingSwitch — no Arena Closer clear/restart. Only a
+     * decided Tag round still gets the AC sweep. Switching during
+     * that sweep retargets the restart to the chosen mode.
+     * Re-selecting the current (or already queued) mode is a no-op.
+     * Achievements stay off: Sandbox disables them for the whole
+     * game server, practice included.
      */
     public setPracticeMode(mode: SandboxPracticeMode): SandboxPracticeMode {
         if (!SANDBOX_PRACTICE_MODES.includes(mode)) return this.getDisplayPracticeMode();
         this.game.enableAchievements = false;
         if (mode === this.getDisplayPracticeMode()) return mode;
         if (this.clearing) {
-            // Retarget the sweep already in progress instead of
-            // queueing a second clear right after the restart.
             this.clearing.nextMode = mode;
+        } else if (this.pendingClear) {
+            this.pendingClear.nextMode = mode;
         } else {
-            this.pendingClear = { nextMode: mode, reason: "switch" };
+            this.pendingSwitch = mode;
         }
         return mode;
+    }
+
+    /**
+     * Apply a queued practice mode switch right away: map bounds,
+     * teams (rebalanced round-robin) and bases swap this tick.
+     * Everyone keeps their tank/level/health/godmode/AC form; alive
+     * participants are teleported into their own base in 2/4 Teams,
+     * or back inside the (possibly much smaller) arena otherwise,
+     * so nobody is left standing in an enemy base or outside the
+     * new bounds. Bullets/shapes/bosses are left alone.
+     */
+    private applyPendingSwitch() {
+        if (this.pendingSwitch === null) return;
+        const mode = this.pendingSwitch;
+        this.pendingSwitch = null;
+        this.practiceMode = mode;
+        this.game.enableAchievements = false;
+        this.tagRoundLive = false;
+        this.rebalanceTeams();
+        // Bounds for the new mode right away (incl. Tag shrink reset)
+        // so bases and teleport placement use the fresh map size.
+        this.arena.applyPracticeBounds?.(mode);
+        this.ensureBases();
+        this.enforceTeams();
+
+        const place = (tank: TankBody, idx: number | null) => {
+            if (!Entity.exists(tank) || tank.deletionAnimation
+                || tank.healthData.values.health <= 0) return;
+            const basePos = idx !== null ? this.randomBasePosition(idx) : null;
+            const pos = tank.positionData.values;
+            const inside = Math.abs(pos.x) < this.arena.width / 2 - 200
+                && Math.abs(pos.y) < this.arena.height / 2 - 200;
+            const dest = basePos ?? (inside ? null
+                : this.arena.findSpawnLocation(this.arena.width * 0.85, this.arena.height * 0.85));
+            if (dest) {
+                pos.x = dest.x;
+                pos.y = dest.y;
+                tank.velocity.set({ x: 0, y: 0 });
+            }
+        };
+        for (const client of this.game.clients) {
+            const tank = client.camera?.cameraData.values.player;
+            if (Entity.exists(tank) && TankBody.isTank(tank)) {
+                place(tank, mode === "none" ? null : this.playerTeamMap.get(client) ?? null);
+            }
+        }
+        for (const bot of this.bots) {
+            bot.target = null;
+            bot.farmTarget = null;
+            bot.retreating = false;
+            if (bot.tank) place(bot.tank, mode === "none" ? null : bot.teamIndex);
+        }
     }
 
     /** Rebalance humans + bots round-robin onto the current mode's teams. */
@@ -615,10 +676,11 @@ export default class SandboxBots {
     }
 
     public tick(tick: number) {
+        this.applyPendingSwitch();
         if (this.pendingClear && !this.clearing) {
             const pending = this.pendingClear;
             this.pendingClear = null;
-            this.startClear(tick, pending.nextMode, pending.reason);
+            this.startClear(tick, pending.nextMode);
         }
         if (this.clearing) {
             this.tickClearing(tick);
@@ -646,29 +708,29 @@ export default class SandboxBots {
             this.tagRoundLive = true;
         } else if (this.tagRoundLive && sizes[0] + sizes[1] >= 2) {
             this.tagRoundLive = false;
-            this.pendingClear = { nextMode: "tag", reason: "tag" };
+            this.pendingClear = { nextMode: "tag" };
         }
     }
 
     /**
-     * Snapshot a human for the sweep (once per client; later calls
-     * only retarget the record at a respawned tank). For a Tag clear
-     * the player is cleared like everyone else: Arena Closer form is
+     * Snapshot a human for the Tag sweep (once per client; later
+     * calls only retarget the record at a respawned tank). The
+     * player is cleared like everyone else: Arena Closer form is
      * exited first (restoring the real tank/level and the pre-form
      * godmode setting, which is what gets snapshotted), then
      * invulnerability — godmode included — and spawn protection are
      * stripped so the closers can actually kill them. The godmode
      * setting is restored on the fresh respawn in finishClear.
      */
-    private recordClearHuman(client: Client, tank: TankBody, reason: "switch" | "tag") {
+    private recordClearHuman(client: Client, tank: TankBody) {
         const existing = this.clearHumans.find(p => p.client === client);
         if (existing) {
             existing.tank = tank;
-            if (reason === "tag") this.stripHumanProtection(tank);
+            this.stripHumanProtection(tank);
             return existing;
         }
         const wasACForm = tank.arenaCloserForm;
-        if (reason === "tag" && tank.arenaCloserForm) tank.toggleArenaCloserForm();
+        if (tank.arenaCloserForm) tank.toggleArenaCloserForm();
         const camera = client.camera;
         const record = {
             client,
@@ -687,7 +749,7 @@ export default class SandboxBots {
             levelbarMax: camera?.cameraData.values.levelbarMax ?? 0,
         };
         this.clearHumans.push(record);
-        if (reason === "tag") this.stripHumanProtection(tank);
+        this.stripHumanProtection(tank);
         return record;
     }
 
@@ -702,26 +764,21 @@ export default class SandboxBots {
         tank.damageReduction = 1.0;
     }
 
-    /** Begin the Arena Closer sweep (announcement + yellow closers). */
-    private startClear(tick: number, nextMode: SandboxPracticeMode, reason: "switch" | "tag") {
-        this.clearing = { untilTick: tick + CLEAR_TICKS, nextMode, reason };
+    /** Begin the Tag Arena Closer sweep (announcement + closers). */
+    private startClear(tick: number, nextMode: SandboxPracticeMode) {
+        this.clearing = { untilTick: tick + CLEAR_TICKS, nextMode };
         this.game.broadcastMessage(
-            reason === "tag"
-                ? "Tag 分出勝負！Arena Closer 進場清場，重新開局"
-                : "Arena Closer 進場清場，練習模式重新開始",
+            "Tag 分出勝負！Arena Closer 進場清場，重新開局",
             0xFFE869, 4000, "sandbox_ac_clear");
 
-        // Mode-switch sweep: humans are protected (godmode / AC form
-        // state is restored at the restart). Tag sweep: humans are
-        // cleared too, godmode and AC form included (see
-        // recordClearHuman). Bots are fair game either way and do
-        // not respawn until the fresh round.
+        // Humans are cleared too, godmode and AC form included (see
+        // recordClearHuman). Bots are fair game and do not respawn
+        // until the fresh round.
         this.clearHumans = [];
         for (const client of this.game.clients) {
             const tank = client.camera?.cameraData.values.player;
             if (!Entity.exists(tank) || !TankBody.isTank(tank) || tank.deletionAnimation) continue;
-            this.recordClearHuman(client, tank, reason);
-            if (reason === "switch" && !tank.arenaCloserForm) tank.setInvulnerability(true);
+            this.recordClearHuman(client, tank);
         }
         for (const bot of this.bots) {
             bot.inputs.flags = 0;
@@ -768,22 +825,20 @@ export default class SandboxBots {
     }
 
     /**
-     * Sweep: closers hunt bots (then humans for show), bots stay put.
-     * Tag sweep: humans are hunted on equal footing and kept killable
-     * every tick, so toggling godmode / AC form or respawning mid-
-     * sweep does not dodge the clear.
+     * Tag sweep: closers hunt bots and humans on equal footing,
+     * bots stay put, and humans are kept killable every tick so
+     * toggling godmode / AC form or respawning mid-sweep does not
+     * dodge the clear.
      */
     private tickClearing(tick: number) {
         for (const bot of this.bots) {
             bot.inputs.flags = 0;
             bot.inputs.movement.set({ x: 0, y: 0 });
         }
-        if (this.clearing?.reason === "tag") {
-            for (const client of this.game.clients) {
-                const tank = client.camera?.cameraData.values.player;
-                if (!Entity.exists(tank) || !TankBody.isTank(tank) || tank.deletionAnimation) continue;
-                this.recordClearHuman(client, tank, "tag");
-            }
+        for (const client of this.game.clients) {
+            const tank = client.camera?.cameraData.values.player;
+            if (!Entity.exists(tank) || !TankBody.isTank(tank) || tank.deletionAnimation) continue;
+            this.recordClearHuman(client, tank);
         }
         this.enforceTeams();
 
@@ -804,13 +859,9 @@ export default class SandboxBots {
                 if (dist < bestDist) { bestDist = dist; target = tank.positionData.values; }
             };
             for (const bot of this.bots) consider(bot.tank);
-            // Tag: nearest participant wins, humans included. Switch:
-            // humans are protected, only aimed at for show once the
-            // bots are gone.
-            if (this.clearing?.reason === "tag" || !target) {
-                for (const client of this.game.clients) {
-                    consider(client.camera?.cameraData.values.player);
-                }
+            // Nearest participant wins, humans included.
+            for (const client of this.game.clients) {
+                consider(client.camera?.cameraData.values.player);
             }
             if (!target) {
                 const angle = tick / 25 + (i / Math.max(1, this.closers.length)) * Math.PI * 2;
@@ -875,28 +926,26 @@ export default class SandboxBots {
     }
 
     /**
-     * End of sweep: wipe bullets/shapes/bosses/bases and bot tanks,
-     * switch to the target mode, rebalance, respawn everyone fresh.
-     * Mode-switch: humans keep their tank/level/stats (teleported +
-     * healed), AC form exited first, godmode kept. Tag: humans were
-     * cleared with the field (anyone the closers did not finish is
-     * killed here) and respawn fresh from their snapshot.
+     * End of Tag sweep: wipe bullets/shapes/bosses/bases and bot
+     * tanks, rebalance, respawn everyone fresh in the restart mode
+     * ("tag", or whatever a mid-sweep panel switch retargeted to).
+     * Humans were cleared with the field (anyone the closers did
+     * not finish is killed here) and respawn fresh from snapshot.
      */
     private finishClear() {
-        const clearing = this.clearing as { nextMode: SandboxPracticeMode, reason: "switch" | "tag" };
+        const clearing = this.clearing as { nextMode: SandboxPracticeMode };
         const nextMode = clearing.nextMode;
-        const reason = clearing.reason;
         this.clearing = null;
         this.tagRoundLive = false;
 
-        if (reason === "tag") {
+        {
             // Guarantee the clear: record anyone who spawned mid-sweep,
             // then kill every still-living human (credited to a closer)
             // before the closers themselves are wiped.
             for (const client of this.game.clients) {
                 const tank = client.camera?.cameraData.values.player;
                 if (!Entity.exists(tank) || !TankBody.isTank(tank) || tank.deletionAnimation) continue;
-                this.recordClearHuman(client, tank, "tag");
+                this.recordClearHuman(client, tank);
             }
             const killer = this.closers.find(ac => Entity.exists(ac));
             for (const client of this.game.clients) {
@@ -949,33 +998,9 @@ export default class SandboxBots {
         this.arena.applyPracticeBounds?.(nextMode);
         this.ensureBases();
 
-        if (reason === "tag") {
-            // Cleared humans respawn fresh in the new round; anyone
-            // who was in the menu for the whole sweep stays there.
-            for (const record of this.clearHumans) this.respawnClearedHuman(record);
-        } else {
-            // Humans: exit AC form, restore godmode, teleport + full heal.
-            for (const client of this.game.clients) {
-                const tank = client.camera?.cameraData.values.player;
-                if (!Entity.exists(tank) || !TankBody.isTank(tank) || tank.deletionAnimation) continue;
-                const record = this.clearHumans.find(p => p.client === client);
-                if (tank.arenaCloserForm) {
-                    // Restores player tank/level/name and pre-AC godmode.
-                    tank.toggleArenaCloserForm();
-                } else if (record && !record.wasInvulnerable) {
-                    tank.setInvulnerability(false);
-                } else if (record?.wasInvulnerable) {
-                    tank.setInvulnerability(true); // godmode kept
-                }
-                const idx = nextMode === "none" ? null : this.playerTeamMap.get(client) ?? null;
-                const basePos = idx !== null ? this.randomBasePosition(idx) : null;
-                const pos = basePos ?? this.arena.findSpawnLocation(this.arena.width * 0.85, this.arena.height * 0.85);
-                tank.positionData.values.x = pos.x;
-                tank.positionData.values.y = pos.y;
-                tank.velocity.set({ x: 0, y: 0 });
-                tank.healthData.health = tank.healthData.values.maxHealth;
-            }
-        }
+        // Cleared humans respawn fresh in the new round; anyone
+        // who was in the menu for the whole sweep stays there.
+        for (const record of this.clearHumans) this.respawnClearedHuman(record);
         this.clearHumans = [];
 
         for (const bot of this.bots) this.spawn(bot);
