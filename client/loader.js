@@ -75,6 +75,7 @@ window.__setSeasonalEffect = value => {
     // radius, roundness) instead of guessing again.
     const dbg = window.__christmasDebug = {
         fills: 0, candy: 0, candyStroke: 0, candyFlush: 0, ribbon: 0,
+        bodyDetected: 0, candyImmediate: 0, candyError: "", lastBody: "",
         candyVariants: [0, 0, 0], // white / white+red / white+green
         alphaSkip: 0, path2d: 0, smallRadius: 0, notBody: 0,
         styles: {}, examples: {}
@@ -96,7 +97,8 @@ window.__setSeasonalEffect = value => {
             el.textContent = `christmas=${window.__seasonalEffect} fills=${dbg.fills} ` +
                 `candy=${dbg.candy}(stroke ${dbg.candyStroke}/flush ${dbg.candyFlush}) ` +
                 `variants W/WR/WG=${dbg.candyVariants.join("/")} ribbon=${dbg.ribbon}\n` +
-                `alphaSkip=${dbg.alphaSkip} path2d=${dbg.path2d} small=${dbg.smallRadius} notBody=${dbg.notBody}\n${top}`;
+                `alphaSkip=${dbg.alphaSkip} path2d=${dbg.path2d} small=${dbg.smallRadius} notBody=${dbg.notBody}\n` +
+                `bodyDetected=${dbg.bodyDetected} immediate=${dbg.candyImmediate} lastBody=${dbg.lastBody} err=${dbg.candyError}\n${top}`;
         };
         setInterval(show, 500);
     }
@@ -216,7 +218,7 @@ window.__setSeasonalEffect = value => {
             drawCandy(ctx, body, pts, false, variant);
             ctx.restore();
             dbg.candyFlush++;
-        } catch { /* never break rendering */ }
+        } catch (e) { dbg.candyError = String(e?.message || e); }
     };
     proto.beginPath = function (...a) {
         if (on()) { flushCandy(); points = []; circle = null; }
@@ -225,9 +227,25 @@ window.__setSeasonalEffect = value => {
     proto.stroke = function (...a) {
         const result = origStroke.apply(this, a);
         if (on() && pendingCandy && pendingCandy.ctx === this && !a.length) {
-            const { body, pts, variant } = pendingCandy;
+            const { body, pts, transform, variant } = pendingCandy;
             pendingCandy = null;
-            try { drawCandy(this, body, pts, true, variant); dbg.candyStroke++; } catch { /* ignore */ }
+            // Redraw under the transform captured at fill() time, NOT
+            // whatever transform is current at stroke() time: canvas
+            // path geometry is stored in device space, but our spiral
+            // is drawn in user space, so if the WASM client reset /
+            // changed the transform between fill and stroke (it has
+            // setTransformNormalize), a unit-circle body (arc(0,0,1)
+            // under scale(radius)) got a 1px spiral at the origin,
+            // clipped away by the body -- invisible. The ribbon,
+            // drawn immediately inside fill() under the fill-time
+            // transform, worked; candy must do the same (see fill).
+            try {
+                this.save();
+                if (transform && this.setTransform) this.setTransform(transform);
+                drawCandy(this, body, pts, false, variant);
+                this.restore();
+                dbg.candyStroke++;
+            } catch (e) { dbg.candyError = String(e?.message || e); }
         }
         return result;
     };
@@ -301,10 +319,11 @@ window.__setSeasonalEffect = value => {
                 `pts=${pts.length} r=${Math.round((body?.r ?? rMax) * scale)}` +
                 ` round=${rMax ? (rMin / rMax).toFixed(2) : "-"} a=${this.globalAlpha}`;
             const noCandyFills = new Set(["#ffffff", ...giftFills]);
-            if (body && body.r * scale >= 17 && !noCandyFills.has(style) &&
+            if (body && body.r * scale >= 12 && !noCandyFills.has(style) &&
                     !(pts.length >= 3 && pts.length <= 8 && giftFills.has(style))) {
-                // Defer candy to stroke()/next beginPath() so it paints
-                // on top of the border too (see drawCandy above).
+                dbg.bodyDetected++;
+                dbg.lastBody = `${style} pts=${pts.length} r=${body.r.toFixed(2)}` +
+                    ` scale=${scale.toFixed(2)} screenR=${(body.r * scale).toFixed(1)} a=${this.globalAlpha}`;
                 flushCandy();
                 let transform = null;
                 try { transform = this.getTransform(); } catch { /* old canvas */ }
@@ -315,6 +334,18 @@ window.__setSeasonalEffect = value => {
                     t.a * body.x + t.c * body.y + t.e,
                     t.b * body.x + t.d * body.y + t.f,
                     body.r * scale);
+                // Draw IMMEDIATELY, exactly like the gift ribbon below
+                // (which works in game): same fill-time transform,
+                // same current path as clip. Deferring to stroke()
+                // alone left the skin invisible in the real client
+                // while the ribbon showed -- the only difference
+                // between the two paths was the deferral. Still keep
+                // pendingCandy so stroke()/beginPath() redraws it on
+                // top of the border under the captured transform.
+                try {
+                    drawCandy(this, body, pts, true, variant);
+                    dbg.candyImmediate++;
+                } catch (e) { dbg.candyError = String(e?.message || e); }
                 pendingCandy = { ctx: this, body, pts: pts.slice(), transform, variant };
             } else if (!body && pts.length >= 3 && pts.length <= 8 &&
                     (giftFills.has(style) ||
@@ -372,7 +403,7 @@ window.__setSeasonalEffect = value => {
                     this.restore();
                     dbg.ribbon++;
                 }
-            } else if (body && body.r * scale < 17) dbg.smallRadius++;
+            } else if (body && body.r * scale < 12) dbg.smallRadius++;
             else dbg.notBody++;
         } catch { /* never break WASM rendering for a skin */ }
         return result;
