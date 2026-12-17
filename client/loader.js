@@ -2981,30 +2981,32 @@ class ASMConsts {
         if (!data || !data.bosses || !data.bosses.length) return;
         const cam = data.camera;
         const scale = cam.fov * Math.min(w / 2560, h / 1440) * (2560 / 1920);
-        const inset = 34;
+        // Asymmetric insets: bottom clears the level/score bar.
+        const L = 42, R = w - 42, T = 42, B = h - 98;
         for (const b of data.bosses) {
             const sx = w / 2 + (b.x - cam.x) * scale;
             const sy = h / 2 + (b.y - cam.y) * scale;
-            if (sx > inset && sx < w - inset && sy > inset && sy < h - inset) continue; // on screen
+            if (sx > L && sx < R && sy > T && sy < B) continue; // on screen
             const angle = Math.atan2(sy - h / 2, sx - w / 2);
-            // Clamp onto the inset rectangle edge along the direction.
             const dx = Math.cos(angle), dy = Math.sin(angle);
-            const tx = dx !== 0 ? (w / 2 - inset) / Math.abs(dx) : Infinity;
-            const ty = dy !== 0 ? (h / 2 - inset) / Math.abs(dy) : Infinity;
-            const t = Math.min(tx, ty);
+            let t = Infinity;
+            if (dx > 0) t = Math.min(t, (R - w / 2) / dx);
+            if (dx < 0) t = Math.min(t, (L - w / 2) / dx);
+            if (dy > 0) t = Math.min(t, (B - h / 2) / dy);
+            if (dy < 0) t = Math.min(t, (T - h / 2) / dy);
             const x = w / 2 + dx * t, y = h / 2 + dy * t;
             ctx.save();
             ctx.translate(x, y);
             ctx.rotate(angle);
-            ctx.globalAlpha = 0.88;
+            const distWorld = Math.hypot(b.x - cam.x, b.y - cam.y);
+            ctx.globalAlpha = Math.max(0.25, Math.min(0.9, distWorld / 2600)); // fades as boss nears, like leader arrow
             ctx.fillStyle = "#cfa6f5"; // light purple
             ctx.strokeStyle = "rgba(90,40,140,0.55)";
             ctx.lineWidth = 1.5;
             ctx.beginPath();
-            ctx.moveTo(15, 0);
-            ctx.lineTo(-10, -10);
-            ctx.lineTo(-5, 0);
-            ctx.lineTo(-10, 10);
+            ctx.moveTo(20, 0);
+            ctx.lineTo(-14, -13);
+            ctx.lineTo(-14, 13);
             ctx.closePath();
             ctx.fill(); ctx.stroke();
             ctx.restore();
