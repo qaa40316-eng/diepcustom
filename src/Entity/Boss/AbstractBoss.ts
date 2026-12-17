@@ -28,7 +28,6 @@ import { AI, AIState, Inputs } from "../AI";
 import { NameGroup } from "../../Native/FieldGroups";
 import { Entity } from "../../Native/Entity";
 import { CameraEntity } from "../../Native/Camera";
-import { createCandySwirl } from "../Tank/Addons";
 
 
 /**
@@ -181,7 +180,7 @@ export default class AbstractBoss extends LivingEntity {
     }
 
     public tick(tick: number) {
-        if (!this.candyAttached) { this.candyAttached = true; if (this.nameData.values.name !== "Decade") createCandySwirl(this); } // Decade keeps original look (user 2026-12-17)
+        // Bosses keep original look, no candy skin (user 2026-12-17).
         // Force
         if (this.inputs !== this.ai.inputs) this.inputs = this.ai.inputs;
 
