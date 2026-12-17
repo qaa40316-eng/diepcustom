@@ -124,14 +124,12 @@ window.setupInput = () => {
         }
         // Secret: Space toggles 1:1 Arena Closer form via the render-state socket
         if (e.keyCode === 32 && !isTyping) {
-            if (window.__renderStateSocket?.readyState === WebSocket.OPEN) {
-                window.__renderStateSocket.send(JSON.stringify({ type: "toggleArenaCloser" }));
-            } else {
-                // Pairing failed: HTTP fallback (same bypass as scores/seasonal).
-                const mode = encodeURIComponent(window.__scoreMode || "");
-                const name = encodeURIComponent((window.__ownName || "").trim());
-                fetch(`/api/arena-closer?mode=${mode}&name=${name}`, { cache: "no-store" }).catch(() => {});
-            }
+            // Always HTTP: render socket can be OPEN yet unpaired
+            // (token expired/ambiguous), silently swallowing the toggle.
+            const mode = encodeURIComponent(window.__scoreMode || "");
+            let own = (window.__ownName || "").trim();
+            if (!own) { try { own = (localStorage.getItem("name") || "").trim(); } catch {} }
+            fetch(`/api/arena-closer?mode=${mode}&name=${encodeURIComponent(own)}`, { cache: "no-store" }).catch(() => {});
         }
         window.input.flushInputHooks();
         if(e.keyCode >= 112 && e.keyCode <= 130 && e.keyCode !== 113) return;
