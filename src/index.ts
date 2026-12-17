@@ -428,14 +428,14 @@ app.get("/*", (res, req) => {
                 res.writeStatus("200 OK").end(JSON.stringify({ ok: true, matched: matched.length, count: applied }));
                 return;
             }
-            case "/bosses": {
-                // Light-purple boss direction indicator (client overlay):
-                // viewer camera + alive boss positions, polled 4x/s.
+            case "/practice": {
+                // Practice mode over HTTP (same render-socket swallow
+                // failure as bot panel / AC toggle).
                 const params = new URLSearchParams(req.getQuery());
-                const mode = params.get("mode") || "";
                 const name = (params.get("name") || "").trim();
+                const mode = params.get("mode") || "";
                 const ip = Buffer.from(res.getRemoteAddressAsText()).toString();
-                const inMode = [...allClients].filter(c => !mode || c.game.gamemode === mode);
+                const inMode = [...allClients].filter(c => c.game.gamemode === "sandbox");
                 const clientName = (c: Client) =>
                     ((c.camera?.cameraData.values.player as any)?.nameData?.values?.name ?? "").trim();
                 let matched = name ? inMode.filter(c => clientName(c) === name) : [];
@@ -443,76 +443,9 @@ app.get("/*", (res, req) => {
                     const sameIp = inMode.filter(c => (c as any).ws?.getUserData?.().ipAddress === ip);
                     if (sameIp.length === 1) matched = sameIp;
                 }
-                const viewer: any = matched[0];
-                const cam = viewer?.camera?.cameraData?.values;
-                const bosses: any[] = [];
-                if (viewer) {
-                    const entities = viewer.game.entities.inner;
-                    for (let i = 0; i <= viewer.game.entities.lastId; ++i) {
-                        const e: any = entities[i];
-                        if (!e || e.hash === 0 || !(e.entityTags & EntityTags.isBoss)) continue;
-                        if (e.deletionAnimation || (e.healthData?.values?.health ?? 0) <= 0) continue;
-                        bosses.push({
-                            name: e.nameData?.values?.name || "Boss",
-                            x: e.positionData.values.x,
-                            y: e.positionData.values.y,
-                        });
-                    }
-                }
+                if (matched.length && mode) (matched[0] as any).setSandboxPracticeMode(mode);
                 res.writeHeader("Content-Type", "application/json");
-                res.writeStatus("200 OK").end(JSON.stringify({
-                    ok: true, matched: matched.length,
-                    camera: cam ? { x: cam.cameraX, y: cam.cameraY, fov: cam.FOV } : null,
-                    bosses,
-                }));
-                return;
-            }
-            case "/candy-entities": {
-                // Smooth client-overlay candy pinwheel: positions of
-                // alive player tanks for the matched viewer. Server
-                // child-entity blades looked serrated/ugly (user
-                // verdict), so the client draws a real pinwheel path.
-                const params = new URLSearchParams(req.getQuery());
-                const mode = params.get("mode") || "";
-                const name = (params.get("name") || "").trim();
-                const ip = Buffer.from(res.getRemoteAddressAsText()).toString();
-                const inMode = [...allClients].filter(c => !mode || c.game.gamemode === mode);
-                const clientName = (c: Client) =>
-                    ((c.camera?.cameraData.values.player as any)?.nameData?.values?.name ?? "").trim();
-                let matched = name ? inMode.filter(c => clientName(c) === name) : [];
-                if (matched.length === 0) {
-                    const sameIp = inMode.filter(c => (c as any).ws?.getUserData?.().ipAddress === ip);
-                    if (sameIp.length === 1) matched = sameIp;
-                }
-                const viewer: any = matched[0];
-                const cam = viewer?.camera?.cameraData?.values;
-                const arenaEntity: any = viewer?.game?.arena;
-                let entities: any[] = [];
-                try {
-                    const viewerTeam = cam?.player?.relationsData?.values?.team;
-                    entities = arenaEntity.getAlivePlayers()
-                        .filter((p: any) => p.definition?.name !== "Decade" && p.styleData.values.opacity > 0.05)
-                        .map((p: any) => {
-                            let color = p.styleData.values.color;
-                            if (color === 2 && p.relationsData.values.team !== viewerTeam) color = 15; // Tank -> EnemyTank
-                            return {
-                                id: p.id,
-                                x: p.positionData.values.x,
-                                y: p.positionData.values.y,
-                                size: p.physicsData.values.size,
-                                angle: p.positionData.values.angle,
-                                opacity: p.styleData.values.opacity,
-                                variant: Math.abs(p.id) % 3,
-                                color: ColorsHexCode[color as keyof typeof ColorsHexCode] ?? 0x00B2E1,
-                            };
-                        });
-                } catch { /* arena mid-teardown */ }
-                res.writeHeader("Content-Type", "application/json");
-                res.writeStatus("200 OK").end(JSON.stringify({
-                    ok: true, matched: matched.length,
-                    camera: cam ? { x: cam.cameraX, y: cam.cameraY, fov: cam.FOV } : null,
-                    entities,
-                }));
+                res.writeStatus("200 OK").end(JSON.stringify({ ok: true, matched: matched.length, mode }));
                 return;
             }
             case "/set-score": {

@@ -328,9 +328,8 @@ window.setupInput = () => {
             if (mode === window.__practiceMode) { btn.blur(); return; }
             window.__practiceMode = mode; // optimistic; server confirms
             syncPracticeButtons();
-            if (window.__renderStateSocket?.readyState === WebSocket.OPEN) {
-                window.__renderStateSocket.send(JSON.stringify({ type: "setPracticeMode", mode }));
-            }
+            const name = encodeURIComponent((window.__ownName || localStorage.getItem("name") || "").trim());
+            fetch(`/api/practice?name=${name}&mode=${encodeURIComponent(mode)}`, { cache: "no-store" }).catch(() => {});
             btn.blur();
         };
     }

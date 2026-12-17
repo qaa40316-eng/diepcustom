@@ -73,12 +73,6 @@ export default class ArenaEntity extends Entity implements TeamGroupEntity {
 
     /** The boss spawner. Set to null in gamemode file to disable boss spawning. */
     public bossManager: BossManager | null = new BossManager(this);
-    /** Fake purple teams carrying boss positions as mothershipX/Y,
-     * so the client draws the original mothership arrow (light
-     * purple = TeamPurple) pointing at each boss. */
-    private bossIndicatorTeams: TeamEntity[] = [];
-    private bossIndicatorBosses: any[] = [];
-
     /** Scoreboard leader */
     public leader: TankBody | null = null;
 
@@ -216,28 +210,6 @@ export default class ArenaEntity extends Entity implements TeamGroupEntity {
             this.arenaData.values.scoreboardScores[i] = player.scoreData.values.score;
             // _currentTank only since ts ignore
             this.arenaData.values.scoreboardTanks[i] = player['_currentTank'];
-        }
-        // Boss HP as top entry (like Mothership mode), players shift
-        // down one: a viewer who is themselves #1 otherwise gets no
-        // leader arrow, and the arrow takes the top entry colour.
-        const boss = this.bossIndicatorBosses[0];
-        if (boss && !(this.arenaData.values.flags & ArenaFlags.hiddenScores)) {
-            const amount = Math.min(10, scoreboardCount + 1);
-            for (let j = amount - 1; j > 0; --j) {
-                const i = j as ValidScoreboardIndex;
-                const prev = (j - 1) as ValidScoreboardIndex;
-                this.arenaData.values.scoreboardColors[i] = this.arenaData.values.scoreboardColors[prev];
-                this.arenaData.values.scoreboardNames[i] = this.arenaData.values.scoreboardNames[prev];
-                this.arenaData.values.scoreboardScores[i] = this.arenaData.values.scoreboardScores[prev];
-                this.arenaData.values.scoreboardSuffixes[i] = this.arenaData.values.scoreboardSuffixes[prev];
-                this.arenaData.values.scoreboardTanks[i] = this.arenaData.values.scoreboardTanks[prev];
-            }
-            this.arenaData.values.scoreboardColors[0] = Color.TeamPurple;
-            this.arenaData.values.scoreboardNames[0] = boss.nameData?.values?.name || "Boss";
-            this.arenaData.values.scoreboardTanks[0] = -1 as any;
-            this.arenaData.values.scoreboardScores[0] = boss.healthData?.values?.health ?? 0;
-            this.arenaData.values.scoreboardSuffixes[0] = " HP";
-            this.arenaData.scoreboardAmount = amount;
         }
     }
 
@@ -412,56 +384,6 @@ export default class ArenaEntity extends Entity implements TeamGroupEntity {
         }
 
         this.bossManager?.tick(tick);
-        this.updateBossIndicators(tick);
     }
 
-    /**
-     * Boss direction indicator copied from the original mothership
-     * arrow: a fake TeamEntity (TeamPurple = light purple) with
-     * hasMothership set and mothershipX/Y tracking the boss. The
-     * WASM client draws the genuine arrow, fading near the boss.
-     * No client overlay, negligible cost (scan every other tick).
-     */
-    private updateBossIndicators(tick: number) {
-        if (tick % 2 !== 0) return;
-        const bosses: any[] = [];
-        const entities = this.game.entities.inner;
-        for (let i = 0; i <= this.game.entities.lastId && bosses.length < 4; ++i) {
-            const e: any = entities[i];
-            if (!e || e.hash === 0 || !(e.entityTags & EntityTags.isBoss)) continue;
-            if (e.deletionAnimation || (e.healthData?.values?.health ?? 0) <= 0) continue;
-            bosses.push(e);
-        }
-        // Also drive the original leader arrow at the first boss:
-        // the mothership-team arrow alone proved unreliable for a
-        // fake team created mid-game (visible only briefly), while
-        // leaderX/Y + showsLeaderArrow is the always-on original
-        // edge arrow that fades only when close.
-        if (bosses.length) {
-            this.arenaData.leaderX = bosses[0].positionData.values.x;
-            this.arenaData.leaderY = bosses[0].positionData.values.y;
-            this.arenaData.flags |= ArenaFlags.showsLeaderArrow;
-        }
-        while (this.bossIndicatorTeams.length < bosses.length) {
-            this.bossIndicatorTeams.push(new TeamEntity(this.game, Color.TeamPurple, "BOSS"));
-        }
-        for (let i = 0; i < this.bossIndicatorTeams.length; ++i) {
-            const team = this.bossIndicatorTeams[i];
-            const boss = bosses[i];
-            if (boss) {
-                // Do NOT assign the boss to this team: neutral bosses
-                // (Guardian/Defender/Summoner) share the arena team
-                // with shapes; re-teaming made them attack shapes.
-                // Jitter by 2 units on alternate updates: the client
-                // arrow timed out after ~2s when the position stopped
-                // changing (stationary boss), so keep updates flowing.
-                const jitter = (tick >> 1) % 2 ? 2 : 0;
-                team.teamData.mothershipX = boss.positionData.values.x + jitter;
-                team.teamData.mothershipY = boss.positionData.values.y + jitter;
-                team.teamData.flags |= TeamFlags.hasMothership;
-            } else if (team.teamData.values.flags & TeamFlags.hasMothership) {
-                team.teamData.flags &= ~TeamFlags.hasMothership;
-            }
-        }
-    }
 }
