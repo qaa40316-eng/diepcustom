@@ -1262,6 +1262,42 @@ if (typeof CUSTOM_ADDONS !== "undefined") {
     };
 }
 
+// Auto 7 icon: "auto7" postAddon has no WASM builtin id and was
+// missing from CUSTOM_ADDONS, so leaderboard / death / upgrade icons
+// drew a plain circle. Draw 7 mini turrets with the config.js auto2
+// geometry (socket 25 at distance 40 = 0.8 * body 50, barrel 55 x
+// 29.4), matching the server AutoTurretMiniDefinition.
+if (typeof CUSTOM_ADDONS !== "undefined") {
+    CUSTOM_ADDONS.auto7 = entity => {
+        if (!(entity instanceof $Entity)) return;
+        const rotator = entity.createChild(false);
+        rotator.defaults();
+        rotator.physicsData.size = 5;
+        rotator.positionData.angle = 0.01;
+        rotator.positionData.isAngleAbsolute = true;
+        rotator.styleData.isVisible = false;
+        const count = 7;
+        for (let i = 0; i < count; ++i) {
+            const socket = rotator.createChild(false);
+            socket.defaults();
+            socket.positionData.angle = i * Math.PI * 2 / count;
+            socket.positionData.x = Math.cos(socket.positionData.angle) * 40;
+            socket.positionData.y = Math.sin(socket.positionData.angle) * 40;
+            socket.physicsData.size = 25;
+            socket.styleData.color = 1; // Color.Barrel
+            const barrel = socket.createChild(true);
+            barrel.defaults();
+            barrel.physicsData.size = 55;
+            barrel.physicsData.sides = 2;
+            barrel.physicsData.width = 0.7 * 42;
+            barrel.positionData.angle = 0;
+            barrel.positionData.x = barrel.physicsData.size / 2;
+            barrel.positionData.y = 0;
+            barrel.styleData.color = 1;
+        }
+    };
+}
+
 // Cyclone icon: "cyclonesquare" postAddon has no WASM builtin id.
 // Draw the center grey square from Cyclone.svg shrunk to 0.8x
 // (circumradius ~15.9, absolute icon size like the decadeturret
