@@ -560,11 +560,18 @@ export const AddonById: Record<addonId, typeof Addon | null> = {
  * natively. Each disc is christmasOnly -- Camera only sends them to
  * viewers whose seasonal setting is Christmas, so the per-client
  * scope of the setting is preserved and other players see nothing.
- * Cost: 18 non-physical children per tank/boss (no collisions),
+ * Cost: 24 non-physical children per tank/boss (no collisions),
  * packets only to Christmas viewers.
  * Variants (user spec, random per tank): white only, white+red,
- * white+green. White uses Color.Box (light grey, closest palette
- * white; a new palette index past 18 is unreliable in WASM).
+ * white+green, alternating EVERY disc so the saturated colour is
+ * half the spiral. White is Color.Box, which the client palette
+ * override recolours to true white for Christmas viewers (stock
+ * 0xBBBBBB grey discs at the old 0.20R radius overlapped into a
+ * solid grey wash that hid both body and swirl -- the reported
+ * "tank grey, no candy"). Discs are now 0.115R (0.09R white-only)
+ * on a 2-turn spiral: radial arm spacing 0.37R leaves a clear
+ * body-colour gap between arms, so the spiral reads as a swirl
+ * instead of a covering disc blanket.
  */
 let candyVariantCounter = Math.floor(Math.random() * 3);
 export function createCandySwirl(owner: BarrelBase) {
@@ -573,28 +580,41 @@ export function createCandySwirl(owner: BarrelBase) {
         : variant === 1 ? [Color.Box, Color.TeamRed]
         : [Color.Box, Color.TeamGreen];
     const R = owner.physicsData.values.size;
-    const discs = 18;
+    const discs = 24;
+    const discR = R * (variant === 0 ? 0.09 : 0.115);
     for (let i = 0; i < discs; i++) {
-        const t = 0.08 + 0.72 * (i / (discs - 1));
-        const angle = t * Math.PI * 4.5;
+        const t = 0.10 + 0.74 * (i / (discs - 1));
+        const angle = (i / (discs - 1)) * Math.PI * 4;
         const disc = new ObjectEntity(owner.game);
         disc.setParent(owner);
         disc.relationsData.values.owner = owner;
         disc.relationsData.values.team = owner.relationsData.values.team;
         disc.christmasOnly = true;
         disc.physicsData.values.sides = 1;
-        disc.physicsData.values.size = R * 0.2;
-        disc.physicsData.values.width = R * 0.2;
+        disc.physicsData.values.size = discR;
+        disc.physicsData.values.width = discR;
         disc.positionData.values.x = Math.cos(angle) * t * R;
         disc.positionData.values.y = Math.sin(angle) * t * R;
-        disc.styleData.values.color = colors[Math.floor(i / 2) % colors.length];
-        disc.styleData.values.borderWidth = 0;
-        disc.styleData.values.flags |= StyleFlags.showsAboveParent;
-        disc.styleData.values.opacity = owner.styleData.values.opacity;
+        // Setters, not values.*: creation packets carry every field
+        // either way, but dirty flags keep later updates honest.
+        disc.styleData.color = colors[i % colors.length];
+        disc.styleData.borderWidth = Math.max(1, R * 0.025);
+        disc.styleData.values.flags |= StyleFlags.isVisible | StyleFlags.showsAboveParent;
+        disc.styleData.opacity = owner.styleData.values.opacity;
         const ownerRef = owner;
+        const layer = i;
         disc.tick = () => {
-            if (!disc.deletionAnimation)
-                disc.styleData.opacity = ownerRef.styleData.values.opacity;
+            if (disc.deletionAnimation) return;
+            disc.styleData.opacity = ownerRef.styleData.values.opacity;
+            // Firing bumps the body zIndex above the new bullet
+            // (Bullet constructor); without re-topping, the body
+            // would also jump above discs created earlier and bury
+            // the swirl after the first shot. showsAboveParent
+            // should order discs over the parent, but keep zIndex
+            // unambiguous too -- update packets only reach viewers
+            // who have the disc in view (Christmas viewers).
+            if (disc.styleData.values.zIndex <= ownerRef.styleData.values.zIndex)
+                disc.styleData.zIndex = ownerRef.styleData.values.zIndex + 1 + layer;
         };
     }
 }

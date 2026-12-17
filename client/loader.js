@@ -30,8 +30,11 @@ window.__seasonalEffect = (() => {
 })();
 // Gift palette by server colour index (see src/Const/Enums.ts):
 // 8 square=red, 9 triangle=green, 10 pentagon=gold, 11 crasher=white,
+// 14 box=true white (server candy discs use Color.Box, whose stock
+// 0xBBBBBB rendered as a grey wash over the tank body -- Christmas
+// viewers get actual white; maze walls whiten too, seasonally),
 // 18 hexagon=deep red. Shiny (7) deliberately untouched.
-window.__christmasPalette = { 8: 0xD62828, 9: 0x1B8A4B, 10: 0xF2B705, 11: 0xF5F5F5, 18: 0x9D0C1D };
+window.__christmasPalette = { 8: 0xD62828, 9: 0x1B8A4B, 10: 0xF2B705, 11: 0xF5F5F5, 14: 0xFFFFFF, 18: 0x9D0C1D };
 window.__setSeasonalEffect = value => {
     window.__seasonalEffect = value === "christmas" ? "christmas" : "none";
     try { window.localStorage.setItem("seasonalEffect", window.__seasonalEffect); } catch { /* private mode */ }
