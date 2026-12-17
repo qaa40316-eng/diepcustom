@@ -210,9 +210,7 @@ export default class Minion extends Drone implements BarrelBase {
                     // 1.4 -> 1.96, Destroyer 0.7 -> 0.98, Overseer
                     // drone 0.8 -> 1.12. Damage table unchanged.
                     speed: def.bullet.speed * 1.4,
-                    // Overseer minion drones back to original
-                    // appearance (tank blue), not Decade green (user).
-                    color: variant.name === "Overseer" ? Color.TeamBlue : Color.Shiny
+                    color: Color.Shiny
                 }
             }));
             if (variant.name === "Smasher") {
