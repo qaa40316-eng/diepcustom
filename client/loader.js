@@ -41,22 +41,23 @@ window.__setSeasonalEffect = value => {
     // viewers; tell the server this client's setting.
     window.__sendSeasonalEffect();
 };
-// Send seasonal setting and keep resending until the server acks it
-// in the render stream (seasonalChristmas field). One-shot sends on
-// socket open raced the server pairing bind and were dropped.
+// Send seasonal setting via render socket AND HTTP poll (below).
+// Render pairing proved unreliable (serverAck stayed null: token
+// expiry in menu, same-IP reconnect ambiguity, and the stream only
+// sends once a body exists), so HTTP is the reliable path, exactly
+// like /api/scores. Render path kept as a fast path when paired.
 window.__seasonalServerAck = null;
+window.__seasonalAckSource = "";
+window.__seasonalAckMatched = 0;
 window.__sendSeasonalEffect = () => {
     try {
         const rs = window.__renderStateSocket;
         if (rs && rs.readyState === 1)
             rs.send(JSON.stringify({ type: "setSeasonalEffect",
                 christmas: window.__seasonalEffect === "christmas" }));
-    } catch { /* retry timer below */ }
+    } catch { /* HTTP poll below */ }
+    window.__pollSeasonalEffect?.();
 };
-setInterval(() => {
-    const want = window.__seasonalEffect === "christmas";
-    if (window.__seasonalServerAck !== want) window.__sendSeasonalEffect();
-}, 1000);
 // API base must ignore query/hash: config.js builds API_URL from
 // location.href, so any ?debugChristmas=1 turned fetches into
 // "/?debugChristmas=1api/servers" and the client stuck on Loading.
@@ -68,6 +69,36 @@ const API_BASE = (() => {
     const dir = path.endsWith("/") ? path : path.slice(0, path.lastIndexOf("/") + 1);
     return `${window.location.origin || ""}${dir}api/`;
 })();
+// HTTP seasonal delivery: poll /api/seasonal with mode/name/effect;
+// server sets seasonalChristmas on matching client(s) (mode+name,
+// fallback same IP) and returns ack + matched count. Polls every
+// second until acked with matched>0, then every 5s so a respawn /
+// mode switch (new server Client) re-applies without user action.
+window.__pollSeasonalEffect = async () => {
+    try {
+        const name = window.__ownName
+            || (() => { try { return localStorage.getItem("name") || ""; } catch { return ""; } })();
+        const q = new URLSearchParams({
+            mode: window.__scoreMode || "",
+            name: name || "",
+            effect: window.__seasonalEffect === "christmas" ? "christmas" : "none"
+        });
+        const res = await fetch(`${API_BASE}seasonal?${q}`, { cache: "no-store" });
+        if (!res.ok) return;
+        const data = await res.json();
+        if (typeof data.ack === "boolean" && data.matched > 0) {
+            window.__seasonalServerAck = data.ack;
+            window.__seasonalAckSource = "http";
+            window.__seasonalAckMatched = data.matched;
+        }
+    } catch { /* next poll retries */ }
+};
+setInterval(() => {
+    const want = window.__seasonalEffect === "christmas";
+    if (window.__seasonalServerAck !== want || !window.__seasonalAckMatched)
+        window.__pollSeasonalEffect();
+}, 1000);
+setInterval(() => window.__pollSeasonalEffect(), 5000);
 (function christmasCanvas() {
     const giftFills = new Set(["#d62828", "#1b8a4b", "#f2b705", "#f5f5f5", "#9d0c1d"]);
     // Hexagon (colour index 18) sits past the original WASM palette,
@@ -149,7 +180,7 @@ const API_BASE = (() => {
                 .slice(0, 8).map(([s, c]) => `draw ${s} x${c} ${dbg.drawExamples[s] || ""}`).join("\n");
             const skips = Object.entries(dbg.spriteSkip)
                 .map(([s, c]) => `${s}=${c}`).join(" ");
-            el.textContent = `christmas=${window.__seasonalEffect} serverAck=${window.__seasonalServerAck} fills=${dbg.fills} ` +
+            el.textContent = `christmas=${window.__seasonalEffect} serverAck=${window.__seasonalServerAck}(${window.__seasonalAckSource || "-"} matched=${window.__seasonalAckMatched || 0}) fills=${dbg.fills} ` +
                 `candy=${dbg.candy}(stroke ${dbg.candyStroke}/flush ${dbg.candyFlush}) ` +
                 `variants W/WR/WG=${dbg.candyVariants.join("/")} ribbon=${dbg.ribbon}\n` +
                 `alphaSkip=${dbg.alphaSkip} path2d=${dbg.path2d} small=${dbg.smallRadius} notBody=${dbg.notBody}\n` +
@@ -2687,6 +2718,11 @@ class ASMConsts {
         // Gamemode for the /api/scores poll (exact scores without
         // render-state pairing; see pollScores near the top).
         window.__scoreMode = url.slice(5, url.length - 4);
+        // New server Client defaults seasonalChristmas=false; force
+        // the HTTP poll to re-apply and re-ack for this connection.
+        window.__seasonalServerAck = null;
+        window.__seasonalAckMatched = 0;
+        window.__pollSeasonalEffect?.();
         const ws = new WebSocket(`ws${location.protocol.slice(4)}//${location.host}/${url.slice(5, url.length - 4)}${renderToken ? `?renderToken=${encodeURIComponent(renderToken)}` : ""}`);
         // Render-state socket with auto-reconnect: if it drops (or the
         // token was not ready when the game socket opened), exact raw
@@ -2764,8 +2800,11 @@ class ASMConsts {
                 try {
                     const data = JSON.parse(e.data);
                     window.__arenaCloserForm = !!data.arenaCloser;
-                    if (typeof data.seasonalChristmas === "boolean")
+                    if (typeof data.seasonalChristmas === "boolean") {
                         window.__seasonalServerAck = data.seasonalChristmas;
+                        window.__seasonalAckSource = "render";
+                        window.__seasonalAckMatched = Math.max(1, window.__seasonalAckMatched || 0);
+                    }
                     if (typeof data.botCount === "number") window.__botCount = data.botCount;
                     if (typeof data.practiceMode === "string") window.__practiceMode = data.practiceMode;
                     if (typeof data.angle === "number") window.__arenaCloserAngle = data.angle;

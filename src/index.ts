@@ -378,6 +378,31 @@ app.get("/*", (res, req) => {
                 res.writeStatus("200 OK").end(JSON.stringify({ mode: games.length > 0 ? mode : "", players: players.slice(0, 50), scoreboard }));
                 return;
             }
+            case "/seasonal": {
+                // Seasonal setting over plain HTTP, bypassing render
+                // pairing (same rationale as /scores: pairing fails
+                // in production and serverAck stayed null). Match by
+                // mode+name; fallback to same-IP clients in the mode
+                // (name is only known client-side after spawn/render).
+                const params = new URLSearchParams(req.getQuery());
+                const mode = params.get("mode") || "";
+                const name = (params.get("name") || "").trim();
+                const christmas = params.get("effect") === "christmas";
+                const ip = Buffer.from(res.getRemoteAddressAsText()).toString();
+                const inMode = [...allClients].filter(c => !mode || c.game.gamemode === mode);
+                const clientName = (c: Client) =>
+                    ((c.camera?.cameraData.values.player as any)?.nameData?.values?.name ?? "").trim();
+                let matched = name ? inMode.filter(c => clientName(c) === name) : [];
+                if (matched.length === 0)
+                    matched = inMode.filter(c => (c as any).ws?.getUserData?.().ipAddress === ip);
+                for (const c of matched) c.setSeasonalEffect(christmas);
+                res.writeHeader("Content-Type", "application/json");
+                res.writeStatus("200 OK").end(JSON.stringify({
+                    ok: true, ack: christmas, matched: matched.length,
+                    mode, effect: christmas ? "christmas" : "none"
+                }));
+                return;
+            }
         }
     }
 
