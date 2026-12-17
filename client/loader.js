@@ -215,6 +215,16 @@ setInterval(() => window.__pollSeasonalEffect(), 5000);
     // or at the next beginPath() (rebuilding the body clip from the
     // captured polygon / circle + transform) if never stroked.
     let pendingCandy = null;
+    // Boss/trap repaint: fill is repainted in fill(), but the border
+    // stroke that follows still uses the gift-palette dark shade
+    // (Defender green border + green traps). Remember the original
+    // colour so stroke() can repaint the border too.
+    let pendingRepaintStroke = null;
+    const darken = hex => {
+        const n = parseInt(hex.slice(1), 16);
+        const f = v => Math.round(v * 0.72).toString(16).padStart(2, "0");
+        return "#" + f(n >> 16) + f((n >> 8) & 255) + f(n & 255);
+    };
     // Candy variants (user spec): 3 kinds randomly -- white only,
     // white+red, white+green candy-cane circular swirl stripes.
     // The canvas fill gives no entity id, so a variant cannot be
@@ -320,6 +330,14 @@ setInterval(() => window.__pollSeasonalEffect(), 5000);
         return origBegin.apply(this, a);
     };
     proto.stroke = function (...a) {
+        if (on() && pendingRepaintStroke && pendingRepaintStroke.ctx === this && !a.length) {
+            this.save();
+            this.strokeStyle = darken(pendingRepaintStroke.color);
+            const r = origStroke.apply(this, a);
+            this.restore();
+            pendingRepaintStroke = null;
+            return r;
+        }
         const result = origStroke.apply(this, a);
         if (on() && pendingCandy && pendingCandy.ctx === this && !a.length) {
             const { body, pts, transform, variant } = pendingCandy;
@@ -503,6 +521,7 @@ setInterval(() => window.__pollSeasonalEffect(), 5000);
                         this.fillStyle = original;
                         origFill.apply(this, a);
                         this.restore();
+                        pendingRepaintStroke = { ctx: this, color: original };
                     }
                     dbg.notBody++;
                 } else if (pts.length === 6 && style === "#1b8a4b") {
@@ -510,7 +529,14 @@ setInterval(() => window.__pollSeasonalEffect(), 5000);
                     // the client draws a 6-point star (alternating
                     // radii), never a plain triangle -- a green 6-gon
                     // is a trap, not a gift triangle (hexagons are
-                    // deep red). Gift colour may change; no ribbon.
+                    // deep red). Traps stay original too (user:
+                    // Defender traps + border not reverted): repaint
+                    // EnemyTriangle red, border via stroke repaint.
+                    this.save();
+                    this.fillStyle = "#fc7677";
+                    origFill.apply(this, a);
+                    this.restore();
+                    pendingRepaintStroke = { ctx: this, color: "#fc7677" };
                     dbg.notBody++;
                 } else if (rMax * scale >= 8 &&
                         // Pink/cyan 6-gons only count as hexagons when
