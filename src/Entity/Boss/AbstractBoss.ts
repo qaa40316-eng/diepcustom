@@ -28,6 +28,7 @@ import { AI, AIState, Inputs } from "../AI";
 import { NameGroup } from "../../Native/FieldGroups";
 import { Entity } from "../../Native/Entity";
 import { CameraEntity } from "../../Native/Camera";
+import { createCandySwirl } from "../Tank/Addons";
 
 
 /**
@@ -106,6 +107,8 @@ export default class AbstractBoss extends LivingEntity {
 
     /** Whether or not the broadcast message was sent "The ___ has spawned!" */
     private hasBeenWelcomed = false;
+    /** Christmas candy skin attached on first tick (subclass sets size after super). */
+    private candyAttached = false;
 
     /** List of the boss barrels. */
     protected barrels: Barrel[] = [];
@@ -178,6 +181,7 @@ export default class AbstractBoss extends LivingEntity {
     }
 
     public tick(tick: number) {
+        if (!this.candyAttached) { this.candyAttached = true; createCandySwirl(this); }
         // Force
         if (this.inputs !== this.ai.inputs) this.inputs = this.ai.inputs;
 

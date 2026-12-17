@@ -105,6 +105,10 @@ export default class ObjectEntity extends Entity {
     /** Entity type ID. */
     public arenaMobID: string | null = null;
 
+    /** Christmas candy skin child: only sent to viewers whose
+     * seasonal effect is Christmas (per-client setting). */
+    public christmasOnly: boolean = false;
+
     /** Velocity used for physics. */
     public velocity = new Vector();
 
@@ -240,9 +244,9 @@ export default class ObjectEntity extends Entity {
             const globalEntities = this.game.entities.globalEntities;
             const id = this.id;
 
-            if (globalEntities.includes(id)) {
-                util.removeFast(globalEntities, globalEntities.indexOf(id));
-            }
+            if (!globalEntities.includes(id)) return;
+
+            util.removeFast(globalEntities, globalEntities.indexOf(id));
         }
 
         super.delete();

@@ -109,6 +109,8 @@ export default class Client {
     private devCheatsUsed: boolean = false;
     /** Wether or not the player is in godmode. */
     public isInvulnerable: boolean = false;
+    /** Per-client seasonal effect: Christmas viewers receive candy skin entities. */
+    public seasonalChristmas: boolean = false;
 
     /** Achievements unlocked this tick */
     private pendingAchievements: string[] = [];
@@ -140,6 +142,9 @@ export default class Client {
         const on = player.toggleArenaCloserForm();
         this.notify(on ? "Arena Closer form: ON" : "Arena Closer form: OFF", 0x000000, 3000, "arena_closer_toggle");
     }
+
+    /** Seasonal effect setting via render-state (per-client candy visibility). */
+    public setSeasonalEffect(christmas: boolean) { this.seasonalChristmas = christmas; }
 
     /** Sandbox only: set AI bot player count (0-8) via render-state panel. */
     public setSandboxBotCount(count: number) {

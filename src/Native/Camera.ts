@@ -339,8 +339,19 @@ export default class ClientCamera extends CameraEntity {
 
         if (Entity.exists(this.cameraData.values.player)) entitiesInRange.push(this.cameraData.values.player as ObjectEntity);
 
+        // Christmas candy children are per-viewer: only clients whose
+        // seasonal effect is Christmas receive them. Toggling off
+        // deletes them from this view next tick; toggling on adds
+        // untracked children below.
+        const christmas = !!this.client?.seasonalChristmas;
+        const visibleChild = (e: Entity) =>
+            !(e as ObjectEntity).christmasOnly || christmas;
         for (let i = 0; i < this.view.length; ++i) {
             const entity = this.view[i]
+            if (!visibleChild(entity)) {
+                deletes.push({ id: entity.id, hash: entity.preservedHash });
+                continue;
+            }
             if (ObjectEntity.isObject(entity)) {
                 // TODO(speed)
                 // Orphan children must be destroyed
@@ -395,9 +406,13 @@ export default class ClientCamera extends CameraEntity {
 
                 if (ObjectEntity.isObject(entity)) {
                     if (entity.children.length && !entity.isChild) {
-                        // add any of its children
-                        this.view.push.apply(this.view, entity.children);
-                        creations.push.apply(creations, entity.children);
+                        for (const child of entity.children) {
+                            if (!visibleChild(child)) continue;
+                            if (this.view.findIndex(r => r.id === child.id) === -1) {
+                                this.view.push(child);
+                                creations.push(child);
+                            }
+                        }
                     }
                 }
             } else {
@@ -405,10 +420,11 @@ export default class ClientCamera extends CameraEntity {
                 // add untracked children, if it has any
                 if (entity.children.length && !entity.isChild) {
                     for (let child of entity.children) {
+                        if (!visibleChild(child)) continue;
                         if (this.view.findIndex(r => r.id === child.id) === -1) {
-                            this.view.push.apply(this.view, entity.children);
-                            creations.push.apply(creations, entity.children);
-                        } //else if (child.hash === 0) deletes.push({hash: child.preservedHash, id: child})
+                            this.view.push(child);
+                            creations.push(child);
+                        }
                     }
                 }
             }

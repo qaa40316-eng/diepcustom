@@ -37,6 +37,14 @@ window.__setSeasonalEffect = value => {
     try { window.localStorage.setItem("seasonalEffect", window.__seasonalEffect); } catch { /* private mode */ }
     // Re-apply palette immediately (gift colours on/off without reload).
     try { if (typeof Module !== "undefined" && Module.loadColors) Module.loadColors(); } catch { /* not ready */ }
+    // Candy skin is server child entities sent only to Christmas
+    // viewers; tell the server this client's setting.
+    try {
+        const rs = window.__renderStateSocket;
+        if (rs && rs.readyState === 1)
+            rs.send(JSON.stringify({ type: "setSeasonalEffect",
+                christmas: window.__seasonalEffect === "christmas" }));
+    } catch { /* socket not paired yet; sent on open below */ }
 };
 // API base must ignore query/hash: config.js builds API_URL from
 // location.href, so any ?debugChristmas=1 turned fetches into
@@ -386,7 +394,7 @@ const API_BASE = (() => {
             // both under 1.4% of 1080=15.1; phone 390*.014=5.5).
             const minCandyR = Math.max(4, Math.min(
                 this.canvas?.width || 0, this.canvas?.height || 0) * 0.014);
-            if (body && body.r * scale >= minCandyR && !noCandyFills.has(style) &&
+            if (false && body && body.r * scale >= minCandyR && !noCandyFills.has(style) &&
                     !polygonShape && inGame()) {
                 dbg.bodyDetected++;
                 dbg.lastBody = `${style} pts=${pts.length} r=${body.r.toFixed(2)}` +
@@ -697,6 +705,10 @@ const API_BASE = (() => {
     if (origDrawImage) proto.drawImage = function (...a) {
         const result = origDrawImage.apply(this, a);
         if (!on()) return result;
+        // Server candy discs replaced sprite candy; keep diagnostics
+        // counting forms but never paint swirls on sprites again
+        // (that is what landed on nicknames/traps/menu buttons).
+        if (!dbgOn) return result;
         const skip = reason => {
             dbg.spriteSkip[reason] = (dbg.spriteSkip[reason] || 0) + 1;
             return result;
@@ -761,6 +773,7 @@ const API_BASE = (() => {
                      this.canvas.height < main.height * 0.5))
                 return skip("cacheDest");
             if (img === this.canvas) return skip("selfBlit");
+            return skip("serverCandy");
             // Pixel classification: tank sprite only, never nickname
             // text or trap sprites (see classifySprite above).
             let cls = null;
@@ -2718,6 +2731,10 @@ class ASMConsts {
             // at the pre-boundary value (last four digits past 5001
             // but no +0.01m). Closing triggers the reconnect below.
             window.__renderStateAt = performance.now();
+            rs.onopen = () => {
+                try { rs.send(JSON.stringify({ type: "setSeasonalEffect",
+                    christmas: window.__seasonalEffect === "christmas" })); } catch { /* ignore */ }
+            };
             const watchdog = setInterval(() => {
                 if (renderGen !== window.__renderGen
                     || window.__renderStateSocket !== rs) {

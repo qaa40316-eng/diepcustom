@@ -203,6 +203,8 @@ app.ws("/render-state", {
                 && typeof data.count === "number") pairing.client.setSandboxBotCount(data.count);
             // Sandbox practice mode menu (server validates + ignores
             // it outside Sandbox).
+            if (pairing?.consumed && pairing.client && data?.type === "setSeasonalEffect"
+                && typeof data.christmas === "boolean") pairing.client.setSeasonalEffect(data.christmas);
             if (pairing?.consumed && pairing.client && data?.type === "setPracticeMode"
                 && typeof data.mode === "string") pairing.client.setSandboxPracticeMode(data.mode);
         } catch (e) { util.log("render-state message error: " + (e as Error)?.stack); }

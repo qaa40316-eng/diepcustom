@@ -31,7 +31,7 @@ import Barrel from "./Barrel";
 import { Color, StyleFlags, StatCount, Tank, CameraFlags, Stat, InputFlags, PhysicsFlags, PositionFlags, NameFlags, HealthFlags, EntityTags } from "../../Const/Enums";
 import { Entity } from "../../Native/Entity";
 import { NameGroup, ScoreGroup } from "../../Native/FieldGroups";
-import { Addon, AddonById } from "./Addons";
+import { Addon, AddonById, createCandySwirl } from "./Addons";
 import { getTankById, TankDefinition, visibilityRateDamage } from "../../Const/TankDefinitions";
 import { sendAchievementEvent } from "../../Const/Achievements";
 import { DevTank } from "../../Const/DevTankDefinitions";
@@ -204,6 +204,12 @@ export default class TankBody extends LivingEntity implements BarrelBase {
             const AddonConstructor = AddonById[postAddon];
             if (AddonConstructor) this.addons.push(new AddonConstructor(this));
         }
+
+        // Christmas candy skin (server child entities, sent only to
+        // Christmas viewers; see createCandySwirl). Rebuilt on every
+        // setTank because children are wiped above; covers players,
+        // bots, Dominators, Mothership and Arena Closer form.
+        createCandySwirl(this);
 
         // Yeah, yeah why not
         this.cameraEntity.cameraData.tankOverride = tank.name;

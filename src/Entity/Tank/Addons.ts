@@ -545,3 +545,56 @@ export const AddonById: Record<addonId, typeof Addon | null> = {
     cyclonesquare: CycloneSquareAddon,
     rotatedoctagon: RotatedOctagonAddon,
 }
+
+/**
+ * Christmas candy-swirl skin as server child entities.
+ *
+ * Why not client canvas: cloud debug (2026-12-17) proved the round
+ * tank body never reaches the main canvas as a fill or a drawImage
+ * candidate (sprite accept=0, drawImage forms only buttons/text/
+ * fullscreen, fills show the dark-cyan border arc #0085a8 pts=0 r=1
+ * and no tank-blue fill; alpha/aspect skips dominate). Polygon addon
+ * bodies (octagon/Decade) DID get client candy because they are
+ * separate entities filled live. So the swirl is built the same way
+ * the octagon body is: real child entities the WASM client renders
+ * natively. Each disc is christmasOnly -- Camera only sends them to
+ * viewers whose seasonal setting is Christmas, so the per-client
+ * scope of the setting is preserved and other players see nothing.
+ * Cost: 14 non-physical children per tank/boss (no collisions),
+ * packets only to Christmas viewers.
+ * Variants (user spec, random per tank): white only, white+red,
+ * white+green. White uses Color.Box (light grey, closest palette
+ * white; a new palette index past 18 is unreliable in WASM).
+ */
+let candyVariantCounter = Math.floor(Math.random() * 3);
+export function createCandySwirl(owner: BarrelBase) {
+    const variant = candyVariantCounter++ % 3;
+    const colors = variant === 0 ? [Color.Box]
+        : variant === 1 ? [Color.Box, Color.TeamRed]
+        : [Color.Box, Color.TeamGreen];
+    const R = owner.physicsData.values.size;
+    const discs = 14;
+    for (let i = 0; i < discs; i++) {
+        const t = 0.08 + 0.72 * (i / (discs - 1));
+        const angle = t * Math.PI * 4.5;
+        const disc = new ObjectEntity(owner.game);
+        disc.setParent(owner);
+        disc.relationsData.values.owner = owner;
+        disc.relationsData.values.team = owner.relationsData.values.team;
+        disc.christmasOnly = true;
+        disc.physicsData.values.sides = 1;
+        disc.physicsData.values.size = R * 0.15;
+        disc.physicsData.values.width = R * 0.15;
+        disc.positionData.values.x = Math.cos(angle) * t * R;
+        disc.positionData.values.y = Math.sin(angle) * t * R;
+        disc.styleData.values.color = colors[Math.floor(i / 2) % colors.length];
+        disc.styleData.values.borderWidth = 0;
+        disc.styleData.values.flags |= StyleFlags.showsAboveParent;
+        disc.styleData.values.opacity = owner.styleData.values.opacity;
+        const ownerRef = owner;
+        disc.tick = () => {
+            if (!disc.deletionAnimation)
+                disc.styleData.opacity = ownerRef.styleData.values.opacity;
+        };
+    }
+}
