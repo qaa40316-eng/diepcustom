@@ -34,7 +34,12 @@ window.__seasonalEffect = (() => {
 // 0xBBBBBB rendered as a grey wash over the tank body -- Christmas
 // viewers get actual white; maze walls whiten too, seasonally),
 // 18 hexagon=deep red. Shiny (7) deliberately untouched.
-window.__christmasPalette = { 8: 0xD62828, 9: 0x1B8A4B, 10: 0xF2B705, 11: 0xF5F5F5, 14: 0xFFFFFF, 18: 0xFFD6E7 };
+// Only hexagon (light pink) + box white are recoloured. Square /
+// triangle / pentagon / crasher keep original colours so bosses
+// sharing them (Defender, Guardian, Summoner) stay fully original;
+// XP shapes just get ribbons on their original colours (user:
+// Defender completely back to original).
+window.__christmasPalette = { 14: 0xFFFFFF, 18: 0xFFD6E7 };
 window.__setSeasonalEffect = value => {
     window.__seasonalEffect = value === "christmas" ? "christmas" : "none";
     try { window.localStorage.setItem("seasonalEffect", window.__seasonalEffect); } catch { /* private mode */ }
@@ -103,7 +108,7 @@ setInterval(() => {
 }, 1000);
 setInterval(() => window.__pollSeasonalEffect(), 5000);
 (function christmasCanvas() {
-    const giftFills = new Set(["#d62828", "#1b8a4b", "#f2b705", "#f5f5f5", "#9d0c1d"]);
+    const giftFills = new Set(["#ffe869", "#fc7677", "#768dfc"]);
     // Hexagon (colour index 18) sits past the original WASM palette,
     // so net_replace_color may not take and the body can arrive in
     // its default light-pink (or the server's light cyan). A large
@@ -570,7 +575,7 @@ setInterval(() => window.__pollSeasonalEffect(), 5000);
                         pendingRepaintStroke = { ctx: this, color: original, gift: style };
                     }
                     dbg.notBody++;
-                } else if (pts.length === 6 && style === "#1b8a4b") {
+                } else if (pts.length === 6 && style === "#fc7677") {
                     // Defender trap: traps carry StyleFlags.isStar, so
                     // the client draws a 6-point star (alternating
                     // radii), never a plain triangle -- a green 6-gon
@@ -634,7 +639,7 @@ setInterval(() => window.__pollSeasonalEffect(), 5000);
                         this.fillStyle = "#9d0c1d";
                         origFill.call(this);
                     } else {
-                        this.fillStyle = style === "#f2b705" || style === "#f5f5f5" ? "#d62828" : "#ffffff";
+                        this.fillStyle = style === "#ffe869" ? "#d62828" : "#ffffff";
                         const w = rMax * 0.34, len = rMax * 2.2;
                         this.fillRect(-w / 2, -len / 2, w, len);
                         this.fillRect(-len / 2, -w / 2, len, w);
