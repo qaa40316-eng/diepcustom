@@ -209,7 +209,8 @@ export default class TankBody extends LivingEntity implements BarrelBase {
         // Christmas viewers; see createCandySwirl). Rebuilt on every
         // setTank because children are wiped above; covers players,
         // bots, Dominators, Mothership and Arena Closer form.
-        if (tank.name !== "Decade") createCandySwirl(this); // Decade keeps original look (user 2026-12-17)
+        // Candy pinwheel is a smooth client overlay now (server
+        // child blades were serrated/ugly); see /api/candy-entities.
 
         // Yeah, yeah why not
         this.cameraEntity.cameraData.tankOverride = tank.name;

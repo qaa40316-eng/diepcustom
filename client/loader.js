@@ -2950,4 +2950,94 @@ class ASMConsts {
     static empty() {}
 }
 
+// Smooth candy pinwheel overlay (Christmas only). Server child-entity
+// blades were serrated rectangles and looked ugly; instead poll tank
+// positions (/api/candy-entities) and draw a real curved pinwheel path
+// on an overlay canvas, clipped to the body circle, rotating with aim.
+(() => {
+    const cv = document.createElement("canvas");
+    cv.style.cssText = "position:fixed;inset:0;pointer-events:none;z-index:3;";
+    document.body.appendChild(cv);
+    const ctx = cv.getContext("2d");
+    let prev = new Map(), curr = new Map(), prevCam = null, currCam = null;
+    let prevAt = 0, currAt = 0, polling = false;
+    const hex = n => "#" + n.toString(16).padStart(6, "0");
+    async function poll() {
+        if (polling || window.__seasonalEffect !== "christmas") return;
+        polling = true;
+        try {
+            const name = encodeURIComponent((window.__ownName || localStorage.getItem("name") || "").trim());
+            const mode = encodeURIComponent(window.__scoreMode || "");
+            const r = await fetch(`${API_BASE}candy-entities?mode=${mode}&name=${name}`, { cache: "no-store" });
+            const d = await r.json();
+            if (d && d.camera) {
+                prev = curr; prevCam = currCam; prevAt = currAt;
+                curr = new Map(d.entities.map(e => [e.id, e]));
+                currCam = d.camera; currAt = performance.now();
+                if (!prevCam) { prev = curr; prevCam = currCam; prevAt = currAt; }
+            }
+        } catch { /* retry next tick */ }
+        polling = false;
+    }
+    setInterval(poll, 80);
+    const lerp = (a, b, t) => a + (b - a) * t;
+    function drawPinwheel(x, y, r, angle, blade, opacity) {
+        ctx.save();
+        ctx.globalAlpha = opacity;
+        ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.clip();
+        ctx.fillStyle = "#ffffff"; ctx.fillRect(x - r, y - r, r * 2, r * 2);
+        const blades = 6, sector = Math.PI * 2 / blades, twist = 0.9;
+        ctx.fillStyle = blade;
+        for (let b = 0; b < blades; b++) {
+            const a0 = angle + b * sector;
+            ctx.beginPath();
+            ctx.moveTo(x, y);
+            for (let i = 0; i <= 16; i++) {
+                const t = i / 16, a = a0 + twist * t;
+                ctx.lineTo(x + Math.cos(a) * r * 1.02 * t, y + Math.sin(a) * r * 1.02 * t);
+            }
+            for (let i = 16; i >= 0; i--) {
+                const t = i / 16, a = a0 + sector + twist * t;
+                ctx.lineTo(x + Math.cos(a) * r * 1.02 * t, y + Math.sin(a) * r * 1.02 * t);
+            }
+            ctx.closePath(); ctx.fill();
+        }
+        ctx.restore();
+        ctx.save();
+        ctx.globalAlpha = opacity;
+        ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2);
+        ctx.strokeStyle = "rgba(0,0,0,0.28)";
+        ctx.lineWidth = Math.max(1, r * 0.045); ctx.stroke();
+        ctx.restore();
+    }
+    function frame() {
+        requestAnimationFrame(frame);
+        const w = window.innerWidth, h = window.innerHeight;
+        if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; }
+        ctx.clearRect(0, 0, w, h);
+        if (window.__seasonalEffect !== "christmas" || !currCam) return;
+        const span = Math.max(1, currAt - prevAt);
+        const t = Math.min(1.5, (performance.now() - currAt) / span + 1) - 0; // extrapolate slightly
+        const tt = Math.max(0, Math.min(1, (performance.now() - prevAt) / span));
+        const camX = lerp(prevCam.x, currCam.x, tt);
+        const camY = lerp(prevCam.y, currCam.y, tt);
+        const fov = lerp(prevCam.fov, currCam.fov, tt);
+        const scale = fov * Math.min(w / 2560, h / 1440) * (2560 / 1920);
+        for (const e of curr.values()) {
+            const p = prev.get(e.id) || e;
+            const ex = lerp(p.x, e.x, tt), ey = lerp(p.y, e.y, tt);
+            const sx = w / 2 + (ex - camX) * scale;
+            const sy = h / 2 + (ey - camY) * scale;
+            const r = e.size * scale;
+            if (r < 6 || sx < -r || sy < -r || sx > w + r || sy > h + r) continue;
+            let da = e.angle - p.angle;
+            while (da > Math.PI) da -= Math.PI * 2;
+            while (da < -Math.PI) da += Math.PI * 2;
+            const blade = e.variant === 1 ? "#e0232e" : e.variant === 2 ? "#1faa59" : hex(e.color);
+            drawPinwheel(sx, sy, r, p.angle + da * tt, blade, e.opacity ?? 1);
+        }
+    }
+    requestAnimationFrame(frame);
+})();
+
 Module.run();
