@@ -139,6 +139,9 @@ interface BotSlot {
     teamIndex: number | null;
     /** Retreating to the practice base to heal (2/4 Teams only). */
     retreating: boolean;
+    /** Cached bullet-dodge vector (recomputed every other tick). */
+    evadeX: number;
+    evadeY: number;
 }
 
 export default class SandboxBots {
@@ -582,6 +585,8 @@ export default class SandboxBots {
                 scanOffset: this.bots.length % 5,
                 teamIndex: null,
                 retreating: false,
+                evadeX: 0,
+                evadeY: 0,
             };
             if (this.practiceMode !== "none") slot.teamIndex = this.smallestTeamIndex();
             this.bots.push(slot);
@@ -1043,15 +1048,24 @@ export default class SandboxBots {
             const dist = Math.hypot(dx, dy) || 1;
             const ux = dx / dist, uy = dy / dist;
 
-            // Aim with a little lead + wobble so bots are not aimbots.
-            const lead = Math.min(dist / 900, 1) * 0.8;
-            const wobble = Math.sin(tick / 17 + bot.aimWobblePhase) * 26;
+            // True intercept aim: bullet speed from the fastest barrel
+            // (bulletAccel + 30 launch, decaying toward accel), solve
+            // time-to-target and lead by the target velocity. No wobble.
+            const bulletSpeed = Math.max(18,
+                ...tank.barrels.map(b => (b as any).bulletAccel || 20)) + 18;
+            const flightTicks = dist / bulletSpeed;
+            const isDroneTank = ["drone", "necro", "minion"].includes(archetype.build);
+            // Drone tanks aim past the target so drones surround it
+            // instead of stacking on the near side.
+            const overshoot = isDroneTank && bot.target ? 190 : 0;
             bot.inputs.mouse.set({
-                x: tp.x + (target.velocity?.x ?? 0) * lead * 12 - uy * wobble,
-                y: tp.y + (target.velocity?.y ?? 0) * lead * 12 + ux * wobble,
+                x: tp.x + (target.velocity?.x ?? 0) * flightTicks + ux * overshoot,
+                y: tp.y + (target.velocity?.y ?? 0) * flightTicks + uy * overshoot,
             });
 
-            const fireRange = bot.target ? VIEW_RANGE : 1000;
+            const fireRange = bot.target
+                ? (archetype.build === "sniper" ? VIEW_RANGE : 1250)
+                : 1000;
             if (dist < fireRange) {
                 bot.inputs.flags |= InputFlags.leftclick;
                 // Dual-Barrel's second cannon fires on right click; Firework
@@ -1060,24 +1074,39 @@ export default class SandboxBots {
                     bot.inputs.flags |= InputFlags.rightclick;
                 } else if (tank.definition.name === "Firework" && tick % 50 < 2) {
                     bot.inputs.flags |= InputFlags.rightclick;
+                } else if (isDroneTank && bot.target && dist < 340) {
+                    // Repel: drones orbit out to push a close enemy back
+                    // instead of being rammed through.
+                    bot.inputs.flags |= InputFlags.rightclick;
                 }
             }
 
-            const lowHp = tank.healthData.values.health < tank.healthData.values.maxHealth * 0.3;
+            const hpFrac = tank.healthData.values.health / tank.healthData.values.maxHealth;
+            const lowHp = hpFrac < 0.3;
+            const targetHpFrac = bot.target
+                ? bot.target.healthData.values.health / bot.target.healthData.values.maxHealth
+                : 1;
             if (archetype.range === 0 && bot.target && !lowHp) {
-                // Rammer / booster: charge straight at the target.
-                moveX = ux; moveY = uy;
+                // Rammer / booster: intercept course, not tail-chase.
+                const t = Math.min(dist / 9, 45);
+                const ix = tp.x + (target.velocity?.x ?? 0) * t - pos.x;
+                const iy = tp.y + (target.velocity?.y ?? 0) * t - pos.y;
+                const im = Math.hypot(ix, iy) || 1;
+                moveX = ix / im; moveY = iy / im;
             } else {
-                const preferred = bot.target ? archetype.range || 620 : 460;
+                // Chase a wounded target closer; keep distance otherwise.
+                const preferred = (bot.target ? archetype.range || 620 : 460)
+                    * (targetHpFrac < 0.35 ? 0.72 : 1);
                 let radial = 0;
-                if (lowHp && bot.target) radial = -1;
-                else if (dist > preferred + 90) radial = 1;
-                else if (dist < preferred - 90) radial = -1;
+                if (lowHp && bot.target) radial = -1.25; // real retreat
+                else if (dist > preferred + 70) radial = 1;
+                else if (dist < preferred - 70) radial = -1;
                 if (tick >= bot.strafeUntilTick) {
                     bot.strafeDir = Math.random() < 0.5 ? -1 : 1;
-                    bot.strafeUntilTick = tick + 75 + Math.floor(Math.random() * 75);
+                    bot.strafeUntilTick = tick + 38 + Math.floor(Math.random() * 45);
                 }
-                const strafe = archetype.range === 0 ? 0.25 : 0.65;
+                const strafe = lowHp && bot.target ? 0.3
+                    : archetype.range === 0 ? 0.25 : 0.7;
                 moveX = ux * radial - uy * strafe * bot.strafeDir;
                 moveY = uy * radial + ux * strafe * bot.strafeDir;
             }
@@ -1119,6 +1148,44 @@ export default class SandboxBots {
             }
         } else {
             bot.retreating = false;
+        }
+
+        // Bullet dodging: scan enemy projectiles every other tick,
+        // evade perpendicular to any whose closest approach would hit.
+        if ((tick + bot.scanOffset) % 2 === 0) {
+            bot.evadeX = 0; bot.evadeY = 0;
+            const myTeam = tank.relationsData.values.team;
+            const mySize = tank.physicsData.values.size;
+            const entities = this.game.entities.inner;
+            for (let i = 0; i <= this.game.entities.lastId; ++i) {
+                const e: any = entities[i];
+                if (!e || e.hash === 0 || !(e instanceof Bullet)) continue;
+                if (e.relationsData.values.team === myTeam) continue;
+                if (e.relationsData.values.owner === tank) continue;
+                const dx = pos.x - e.positionData.values.x;
+                const dy = pos.y - e.positionData.values.y;
+                if (dx * dx + dy * dy > 680 * 680) continue;
+                const vx = e.velocity?.x ?? 0, vy = e.velocity?.y ?? 0;
+                const v2 = vx * vx + vy * vy;
+                if (v2 < 9) continue;
+                const tca = (dx * vx + dy * vy) / v2; // ticks to closest approach
+                if (tca < 0 || tca > 24) continue;
+                const cx = dx - vx * tca, cy = dy - vy * tca;
+                const miss = Math.hypot(cx, cy);
+                const danger = mySize + e.physicsData.values.size + 34;
+                if (miss > danger) continue;
+                const vm = Math.sqrt(v2);
+                // Perpendicular, away from the bullet path.
+                let px = -vy / vm, py = vx / vm;
+                if (px * cx + py * cy < 0) { px = -px; py = -py; }
+                const weight = (1 - tca / 24) * (1 - miss / danger) * 2.2;
+                bot.evadeX += px * weight;
+                bot.evadeY += py * weight;
+            }
+        }
+        if (bot.evadeX || bot.evadeY) {
+            moveX = moveX * 0.3 + bot.evadeX;
+            moveY = moveY * 0.3 + bot.evadeY;
         }
 
         // Steer back inside the arena near the border (not while
@@ -1176,9 +1243,18 @@ export default class SandboxBots {
                 const dy = other.positionData.values.y - pos.y;
                 const dist = Math.hypot(dx, dy);
                 if (dist > VIEW_RANGE) continue;
-                // Prefer human players over other bots.
+                // Prefer humans, wounded targets, and focus fire with
+                // teammates already on the same target; stick to the
+                // current target unless clearly better.
                 const isHuman = !!other.cameraEntity.getClient();
-                const score = dist * (isHuman ? 0.55 : 1);
+                const hpFrac = other.healthData.values.health
+                    / other.healthData.values.maxHealth;
+                let score = dist * (isHuman ? 0.55 : 1) * (0.4 + 0.6 * hpFrac);
+                if (this.bots.some(b => b !== bot && b.target === other
+                    && (this.practiceMode === "none" || b.teamIndex === bot.teamIndex))) {
+                    score *= 0.72;
+                }
+                if (bot.target === other) score *= 0.78;
                 if (score < bestScore) { bestScore = score; best = other; }
             }
         }
