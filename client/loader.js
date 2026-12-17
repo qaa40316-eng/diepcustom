@@ -614,6 +614,7 @@ setInterval(() => window.__pollSeasonalEffect(), 5000);
                         // before fill, so pending repaint alone missed.
                         this.save();
                         this.strokeStyle = "#d6336c";
+                        this.lineWidth = Math.max(this.lineWidth, rMax * 0.14);
                         origStroke.apply(this, a);
                         this.restore();
                         pendingRepaintStroke = { ctx: this, color: "#e75480", gift: style };
