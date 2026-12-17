@@ -4357,7 +4357,8 @@
   "upgradeMessage": "",
   "levelRequirement": 45,
   "upgrades": [
-   68
+   68,
+   83
   ],
   "flags": {
    "invisibility": false,
@@ -4490,7 +4491,11 @@
   "name": "Mega Trapper",
   "upgradeMessage": "",
   "levelRequirement": 45,
-  "upgrades": [],
+  "upgrades": [
+   82,
+   83,
+   84
+  ],
   "flags": {
    "invisibility": false,
    "zoomAbility": false,
@@ -4573,7 +4578,8 @@
   "upgradeMessage": "",
   "levelRequirement": 45,
   "upgrades": [
-   69
+   69,
+   82
   ],
   "flags": {
    "invisibility": false,
@@ -5649,7 +5655,9 @@
   "name": "Auto Trapper",
   "upgradeMessage": "",
   "levelRequirement": 45,
-  "upgrades": [],
+  "upgrades": [
+   84
+  ],
   "flags": {
    "invisibility": false,
    "zoomAbility": false,
@@ -10078,5 +10086,345 @@
    }
   ],
   "baseSizeOverride": 67.0
+ },
+ {
+  "id": 82,
+  "name": "Tri-Mega Trapper",
+  "upgradeMessage": "You upgraded to Tri-Mega Trapper!",
+  "levelRequirement": 60,
+  "upgrades": [],
+  "flags": {
+   "invisibility": false,
+   "zoomAbility": false,
+   "canClaimSquares": false,
+   "devOnly": false
+  },
+  "visibilityRateShooting": 0.23,
+  "visibilityRateMoving": 0.08,
+  "invisibilityRate": 0.03,
+  "fieldFactor": 0.9,
+  "absorbtionFactor": 1,
+  "speed": 1.0,
+  "maxHealth": 50,
+  "preAddon": null,
+  "postAddon": null,
+  "sides": 1,
+  "borderWidth": 15,
+  "barrels": [
+   {
+    "angle": 0,
+    "offset": 0.0,
+    "size": 60.0,
+    "width": 54.6,
+    "delay": 0.0,
+    "reload": 3.375,
+    "recoil": 1.0,
+    "isTrapezoid": false,
+    "trapezoidDirection": 0,
+    "addon": "trapLauncher",
+    "bullet": {
+     "type": "trap",
+     "sizeRatio": 1.12,
+     "health": 2.25,
+     "damage": 1.8,
+     "speed": 2.5,
+     "scatterRate": 1.0,
+     "lifeLength": 8.0,
+     "absorbtionFactor": 0.4
+    }
+   },
+   {
+    "angle": 2.094395,
+    "offset": 0.0,
+    "size": 60.0,
+    "width": 54.6,
+    "delay": 0.0,
+    "reload": 3.375,
+    "recoil": 1.0,
+    "isTrapezoid": false,
+    "trapezoidDirection": 0,
+    "addon": "trapLauncher",
+    "bullet": {
+     "type": "trap",
+     "sizeRatio": 1.12,
+     "health": 2.25,
+     "damage": 1.8,
+     "speed": 2.5,
+     "scatterRate": 1.0,
+     "lifeLength": 8.0,
+     "absorbtionFactor": 0.4
+    }
+   },
+   {
+    "angle": 4.18879,
+    "offset": 0.0,
+    "size": 60.0,
+    "width": 54.6,
+    "delay": 0.0,
+    "reload": 3.375,
+    "recoil": 1.0,
+    "isTrapezoid": false,
+    "trapezoidDirection": 0,
+    "addon": "trapLauncher",
+    "bullet": {
+     "type": "trap",
+     "sizeRatio": 1.12,
+     "health": 2.25,
+     "damage": 1.8,
+     "speed": 2.5,
+     "scatterRate": 1.0,
+     "lifeLength": 8.0,
+     "absorbtionFactor": 0.4
+    }
+   }
+  ],
+  "stats": [
+   {
+    "name": "Movement Speed",
+    "max": 7
+   },
+   {
+    "name": "Reload",
+    "max": 7
+   },
+   {
+    "name": "Bullet Damage",
+    "max": 7
+   },
+   {
+    "name": "Bullet Penetration",
+    "max": 7
+   },
+   {
+    "name": "Bullet Speed",
+    "max": 7
+   },
+   {
+    "name": "Body Damage",
+    "max": 7
+   },
+   {
+    "name": "Max Health",
+    "max": 7
+   },
+   {
+    "name": "Health Regen",
+    "max": 7
+   }
+  ]
+ },
+ {
+  "id": 83,
+  "name": "Over Mega Trapper",
+  "upgradeMessage": "You upgraded to Over Mega Trapper!",
+  "levelRequirement": 60,
+  "upgrades": [],
+  "flags": {
+   "invisibility": false,
+   "zoomAbility": false,
+   "canClaimSquares": false,
+   "devOnly": false
+  },
+  "visibilityRateShooting": 0.23,
+  "visibilityRateMoving": 0.08,
+  "invisibilityRate": 0.03,
+  "fieldFactor": 0.9,
+  "absorbtionFactor": 1,
+  "speed": 1.0,
+  "maxHealth": 50,
+  "preAddon": null,
+  "postAddon": null,
+  "sides": 1,
+  "borderWidth": 15,
+  "barrels": [
+   {
+    "angle": 0.0,
+    "offset": 0.0,
+    "size": 60.0,
+    "width": 54.6,
+    "delay": 0.0,
+    "reload": 3.375,
+    "recoil": 1.0,
+    "isTrapezoid": false,
+    "trapezoidDirection": 0,
+    "addon": "trapLauncher",
+    "bullet": {
+     "type": "trap",
+     "sizeRatio": 1.12,
+     "health": 2.25,
+     "damage": 1.8,
+     "speed": 2.5,
+     "scatterRate": 1.0,
+     "lifeLength": 8.0,
+     "absorbtionFactor": 0.4
+    }
+   },
+   {
+    "angle": 2.094395,
+    "offset": 0.0,
+    "size": 70.0,
+    "width": 42.0,
+    "delay": 0.0,
+    "reload": 6.0,
+    "recoil": 1.0,
+    "isTrapezoid": true,
+    "trapezoidDirection": 0,
+    "addon": null,
+    "bullet": {
+     "type": "drone",
+     "sizeRatio": 1.0,
+     "health": 2.0,
+     "damage": 0.7,
+     "speed": 0.8,
+     "scatterRate": 1.0,
+     "lifeLength": -1,
+     "absorbtionFactor": 1.0
+    },
+    "droneCount": 2,
+    "canControlDrones": true,
+    "forceFire": true
+   },
+   {
+    "angle": 4.18879,
+    "offset": 0.0,
+    "size": 70.0,
+    "width": 42.0,
+    "delay": 0.0,
+    "reload": 6.0,
+    "recoil": 1.0,
+    "isTrapezoid": true,
+    "trapezoidDirection": 0,
+    "addon": null,
+    "bullet": {
+     "type": "drone",
+     "sizeRatio": 1.0,
+     "health": 2.0,
+     "damage": 0.7,
+     "speed": 0.8,
+     "scatterRate": 1.0,
+     "lifeLength": -1,
+     "absorbtionFactor": 1.0
+    },
+    "droneCount": 2,
+    "canControlDrones": false,
+    "forceFire": true
+   }
+  ],
+  "stats": [
+   {
+    "name": "Movement Speed",
+    "max": 7
+   },
+   {
+    "name": "Reload",
+    "max": 7
+   },
+   {
+    "name": "Bullet Damage",
+    "max": 7
+   },
+   {
+    "name": "Bullet Penetration",
+    "max": 7
+   },
+   {
+    "name": "Bullet Speed",
+    "max": 7
+   },
+   {
+    "name": "Body Damage",
+    "max": 7
+   },
+   {
+    "name": "Max Health",
+    "max": 7
+   },
+   {
+    "name": "Health Regen",
+    "max": 7
+   }
+  ]
+ },
+ {
+  "id": 84,
+  "name": "Auto Mega Trapper",
+  "upgradeMessage": "You upgraded to Auto Mega Trapper!",
+  "levelRequirement": 60,
+  "upgrades": [],
+  "flags": {
+   "invisibility": false,
+   "zoomAbility": false,
+   "canClaimSquares": false,
+   "devOnly": false
+  },
+  "visibilityRateShooting": 0.23,
+  "visibilityRateMoving": 0.08,
+  "invisibilityRate": 0.03,
+  "fieldFactor": 0.9,
+  "absorbtionFactor": 1,
+  "speed": 1.0,
+  "maxHealth": 50,
+  "preAddon": null,
+  "postAddon": "autoturret",
+  "sides": 1,
+  "borderWidth": 15,
+  "barrels": [
+   {
+    "angle": 0.0,
+    "offset": 0.0,
+    "size": 60.0,
+    "width": 54.6,
+    "delay": 0.0,
+    "reload": 3.375,
+    "recoil": 1.0,
+    "isTrapezoid": false,
+    "trapezoidDirection": 0,
+    "addon": "trapLauncher",
+    "bullet": {
+     "type": "trap",
+     "sizeRatio": 1.12,
+     "health": 2.25,
+     "damage": 1.8,
+     "speed": 2.5,
+     "scatterRate": 1.0,
+     "lifeLength": 8.0,
+     "absorbtionFactor": 0.4
+    }
+   }
+  ],
+  "stats": [
+   {
+    "name": "Movement Speed",
+    "max": 7
+   },
+   {
+    "name": "Reload",
+    "max": 7
+   },
+   {
+    "name": "Bullet Damage",
+    "max": 7
+   },
+   {
+    "name": "Bullet Penetration",
+    "max": 7
+   },
+   {
+    "name": "Bullet Speed",
+    "max": 7
+   },
+   {
+    "name": "Body Damage",
+    "max": 7
+   },
+   {
+    "name": "Max Health",
+    "max": 7
+   },
+   {
+    "name": "Health Regen",
+    "max": 7
+   }
+  ]
  }
 ]
