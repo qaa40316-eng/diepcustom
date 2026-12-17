@@ -1340,7 +1340,7 @@ if (typeof CUSTOM_ADDONS !== "undefined") {
             socket.positionData.y = center ? 0 : Math.sin(socket.positionData.angle) * 40;
             socket.physicsData.size = 25;
             socket.styleData.color = 1;
-            socket.styleData.showsAboveParent = true;
+            if (center) socket.styleData.showsAboveParent = true;
             const barrel = socket.createChild(true);
             barrel.defaults();
             barrel.physicsData.size = 55;
@@ -1349,7 +1349,7 @@ if (typeof CUSTOM_ADDONS !== "undefined") {
             barrel.positionData.angle = 0;
             barrel.positionData.x = barrel.physicsData.size / 2;
             barrel.positionData.y = 0;
-            barrel.styleData.showsAboveParent = true;
+            if (center) barrel.styleData.showsAboveParent = true;
             barrel.styleData.color = 1;
         }
     };
