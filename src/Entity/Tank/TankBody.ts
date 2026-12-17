@@ -500,6 +500,19 @@ export default class TankBody extends LivingEntity implements BarrelBase {
         super.delete();
     }
 
+    /** Clamp after physics integration too, so pushing into the
+     * border cannot transiently cross it between ticks. */
+    public applyPhysics() {
+        super.applyPhysics();
+        if (this.arenaCloserForm) {
+            const arena = this.game.arena.arenaData.values;
+            const size = this.physicsData.values.size;
+            const pos = this.positionData.values;
+            pos.x = Math.max(arena.leftX + size, Math.min(arena.rightX - size, pos.x));
+            pos.y = Math.max(arena.topY + size, Math.min(arena.bottomY - size, pos.y));
+        }
+    }
+
     public tick(tick: number) {
         const mouseAngle = Math.atan2(this.inputs.mouse.y - this.positionData.values.y, this.inputs.mouse.x - this.positionData.values.x);
         const mouseMoved = this.inputs.mouse.x !== this.lastMouseX || this.inputs.mouse.y !== this.lastMouseY;
