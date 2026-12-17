@@ -409,6 +409,16 @@ export default class ArenaEntity extends Entity implements TeamGroupEntity {
             if (e.deletionAnimation || (e.healthData?.values?.health ?? 0) <= 0) continue;
             bosses.push(e);
         }
+        // Also drive the original leader arrow at the first boss:
+        // the mothership-team arrow alone proved unreliable for a
+        // fake team created mid-game (visible only briefly), while
+        // leaderX/Y + showsLeaderArrow is the always-on original
+        // edge arrow that fades only when close.
+        if (bosses.length) {
+            this.arenaData.leaderX = bosses[0].positionData.values.x;
+            this.arenaData.leaderY = bosses[0].positionData.values.y;
+            this.arenaData.flags |= ArenaFlags.showsLeaderArrow;
+        }
         while (this.bossIndicatorTeams.length < bosses.length) {
             this.bossIndicatorTeams.push(new TeamEntity(this.game, Color.TeamPurple, "BOSS"));
         }
