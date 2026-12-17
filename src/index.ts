@@ -403,6 +403,31 @@ app.get("/*", (res, req) => {
                 }));
                 return;
             }
+            case "/bots": {
+                // Sandbox bot count over HTTP: the render-state socket
+                // can be OPEN but unpaired and swallow panel messages
+                // (same failure as the AC toggle), so the panel always
+                // uses HTTP now.
+                const params = new URLSearchParams(req.getQuery());
+                const name = (params.get("name") || "").trim();
+                const count = parseInt(params.get("count") || "");
+                const ip = Buffer.from(res.getRemoteAddressAsText()).toString();
+                const inMode = [...allClients].filter(c => c.game.gamemode === "sandbox");
+                const clientName = (c: Client) =>
+                    ((c.camera?.cameraData.values.player as any)?.nameData?.values?.name ?? "").trim();
+                let matched = name ? inMode.filter(c => clientName(c) === name) : [];
+                if (matched.length === 0) {
+                    const sameIp = inMode.filter(c => (c as any).ws?.getUserData?.().ipAddress === ip);
+                    if (sameIp.length === 1) matched = sameIp;
+                }
+                let applied: number | null = null;
+                if (matched.length && isFinite(count)) {
+                    applied = (matched[0] as any).setSandboxBotCount(count);
+                }
+                res.writeHeader("Content-Type", "application/json");
+                res.writeStatus("200 OK").end(JSON.stringify({ ok: true, matched: matched.length, count: applied }));
+                return;
+            }
             case "/bosses": {
                 // Light-purple boss direction indicator (client overlay):
                 // viewer camera + alive boss positions, polled 4x/s.

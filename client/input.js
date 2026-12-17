@@ -256,10 +256,11 @@ window.setupInput = () => {
         const next = Math.max(0, Math.min(19, Math.round(value)));
         botMenuCount.textContent = String(next);
         if (next === window.__botCount) return;
-        if (window.__renderStateSocket?.readyState === WebSocket.OPEN) {
-            window.__renderStateSocket.send(JSON.stringify({ type: "setBotCount", count: next }));
-            window.__botCount = next; // optimistic; server stream confirms
-        }
+        // Always HTTP: render socket can be OPEN but unpaired and
+        // swallow the message (bots never spawned).
+        const name = encodeURIComponent((window.__ownName || localStorage.getItem("name") || "").trim());
+        fetch(`/api/bots?name=${name}&count=${next}`, { cache: "no-store" }).catch(() => {});
+        window.__botCount = next;
     };
     // Keep panel mouse/touch out of the canvas fire/aim handlers, but do
     // not preventDefault: the slider needs native drag behaviour.
