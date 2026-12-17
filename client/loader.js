@@ -79,6 +79,20 @@ const API_BASE = (() => {
           origDrawImage = proto.drawImage;
     let points = [], circle = null;
     const on = () => window.__seasonalEffect === "christmas";
+    // Candy is for in-game tanks only. Lobby/menu UI sprites (the
+    // Game mode button, 110x49) classify as tank-like discs and got
+    // the swirl while real tanks did not, so gate on hasTank (the
+    // same signal input.js uses for exit button vs lobby MENU).
+    // Cached 250ms: drawImage fires many times per frame.
+    let inGameCache = false, inGameAt = 0;
+    const inGame = () => {
+        const now = Date.now();
+        if (now - inGameAt < 250) return inGameCache;
+        inGameAt = now;
+        try { inGameCache = !!window.input?.should_prevent_unload?.(); }
+        catch { inGameCache = false; }
+        return inGameCache;
+    };
     // Diagnostics (?debugChristmas=1): the tank skin was not showing in the
     // real game although the harness passed, so count every fill by
     // style / point count / radius and every skip reason. A user
@@ -91,7 +105,12 @@ const API_BASE = (() => {
         candyVariants: [0, 0, 0], // white / white+red / white+green
         alphaSkip: 0, path2d: 0, smallRadius: 0, notBody: 0,
         spriteAccept: 0, spriteReject: 0, lastSprite: "",
-        styles: {}, examples: {}
+        styles: {}, examples: {},
+        // Every drawImage form BEFORE any candidate filter, so a
+        // screenshot shows the actual tank blit (argc, source and
+        // dest sizes, screen size, alpha, dest canvas) even when a
+        // filter drops it -- accept/reject alone hid that.
+        drawImages: {}, drawExamples: {}, spriteSkip: {}
     };
     const dbgOn = /[?&]debugChristmas=1\b/.test(window.location?.search || "");
     if (dbgOn) {
@@ -107,12 +126,16 @@ const API_BASE = (() => {
             }
             const top = Object.entries(dbg.styles).sort((a, b) => b[1] - a[1])
                 .slice(0, 8).map(([s, c]) => `${s} x${c} ${dbg.examples[s] || ""}`).join("\n");
+            const topDraw = Object.entries(dbg.drawImages).sort((a, b) => b[1] - a[1])
+                .slice(0, 8).map(([s, c]) => `draw ${s} x${c} ${dbg.drawExamples[s] || ""}`).join("\n");
+            const skips = Object.entries(dbg.spriteSkip)
+                .map(([s, c]) => `${s}=${c}`).join(" ");
             el.textContent = `christmas=${window.__seasonalEffect} fills=${dbg.fills} ` +
                 `candy=${dbg.candy}(stroke ${dbg.candyStroke}/flush ${dbg.candyFlush}) ` +
                 `variants W/WR/WG=${dbg.candyVariants.join("/")} ribbon=${dbg.ribbon}\n` +
                 `alphaSkip=${dbg.alphaSkip} path2d=${dbg.path2d} small=${dbg.smallRadius} notBody=${dbg.notBody}\n` +
                 `bodyDetected=${dbg.bodyDetected} immediate=${dbg.candyImmediate} lastBody=${dbg.lastBody} err=${dbg.candyError}\n` +
-                `sprite accept=${dbg.spriteAccept} reject=${dbg.spriteReject} lastSprite=${dbg.lastSprite}\nlastReject=${dbg.lastReject || "-"}\n${top}`;
+                `sprite accept=${dbg.spriteAccept} reject=${dbg.spriteReject} lastSprite=${dbg.lastSprite}\nlastReject=${dbg.lastReject || "-"}\nskip ${skips}\n${topDraw}\n${top}`;
         };
         setInterval(show, 500);
     }
@@ -364,7 +387,7 @@ const API_BASE = (() => {
             const minCandyR = Math.max(4, Math.min(
                 this.canvas?.width || 0, this.canvas?.height || 0) * 0.014);
             if (body && body.r * scale >= minCandyR && !noCandyFills.has(style) &&
-                    !polygonShape) {
+                    !polygonShape && inGame()) {
                 dbg.bodyDetected++;
                 dbg.lastBody = `${style} pts=${pts.length} r=${body.r.toFixed(2)}` +
                     ` scale=${scale.toFixed(2)} screenR=${(body.r * scale).toFixed(1)} a=${this.globalAlpha}`;
@@ -673,11 +696,14 @@ const API_BASE = (() => {
     };
     if (origDrawImage) proto.drawImage = function (...a) {
         const result = origDrawImage.apply(this, a);
-        if (!on() || this.globalAlpha < 0.5) return result;
+        if (!on()) return result;
+        const skip = reason => {
+            dbg.spriteSkip[reason] = (dbg.spriteSkip[reason] || 0) + 1;
+            return result;
+        };
         try {
             const img = a[0];
             const iw = img?.width || 0, ih = img?.height || 0;
-            if (!iw || !ih) return result;
             let sx = 0, sy = 0, sw = iw, sh = ih;
             let dx = 0, dy = 0, dw = iw, dh = ih;
             if (a.length === 3) { dx = a[1]; dy = a[2]; }
@@ -685,21 +711,56 @@ const API_BASE = (() => {
             else if (a.length === 9) {
                 sx = a[1]; sy = a[2]; sw = a[3]; sh = a[4];
                 dx = a[5]; dy = a[6]; dw = a[7]; dh = a[8];
-            } else return result;
-            const aspect = Math.abs(dw / dh);
-            if (aspect < 0.30 || aspect > 3.2) return result; // wide body+barrel sprites are ~2.4
+            }
             let scale = 1, scaleY = 1, t = null;
             try { t = this.getTransform(); scale = Math.hypot(t.a, t.b) || 1; scaleY = Math.hypot(t.c, t.d) || scale; } catch { /* old canvas */ }
             const screenD = Math.abs(dw) * scale;
             const screenDh = Math.abs(dh) * scaleY;
+            // Record EVERY form before filtering (debug): the WASM
+            // helpers emit only 3-arg contextDrawCanvas(canvas,0,0)
+            // under a transform and 9-arg unit-dest (0,0,1,1) blits,
+            // so argc + source/dest/screen sizes identify the tank.
+            if (dbgOn) {
+                const destW = this.canvas?.width || 0, destH = this.canvas?.height || 0;
+                const inDoc = typeof document !== "undefined" &&
+                    this.canvas && document.contains(this.canvas);
+                const key = `${a.length}arg ${iw}x${ih}->${Math.round(dw)}x${Math.round(dh)}`;
+                dbg.drawImages[key] = (dbg.drawImages[key] || 0) + 1;
+                dbg.drawExamples[key] =
+                    `scr=${Math.round(screenD)}x${Math.round(screenDh)} a=${this.globalAlpha.toFixed(2)} ` +
+                    `dest=${destW}x${destH}${inDoc ? "/doc" : "/off"} scale=${scale.toFixed(2)}/${scaleY.toFixed(2)}`;
+            }
+            if (this.globalAlpha < 0.5) return skip("alpha");
+            if (!iw || !ih) return skip("noSize");
+            if (a.length !== 3 && a.length !== 5 && a.length !== 9)
+                return skip("argc");
+            if (!inGame()) return skip("notInGame");
+            const aspect = Math.abs(dw / dh);
+            // 9-arg unit-dest blits have dw=dh=1; their real aspect
+            // is the transform's scale/scaleY, not dw/dh.
+            const realAspect = aspect * scale / scaleY;
+            if (realAspect < 0.30 || realAspect > 3.2) return skip("aspect");
             const canvasMin = Math.min(this.canvas?.width || 0, this.canvas?.height || 0);
             const minD = Math.max(8, canvasMin * 0.028);
-            if (Math.max(screenD, screenDh) < minD * 1.4 ||
-                    Math.min(screenD, screenDh) < minD * 0.5 ||
-                    Math.max(screenD, screenDh) > canvasMin * 0.8) return result;
-            // Only blits onto the visible canvas, not cache-to-cache.
-            if (this.canvas && typeof document !== "undefined" &&
-                    !document.contains(this.canvas)) return result;
+            if (Math.max(screenD, screenDh) < minD * 1.4) return skip("tooSmall");
+            if (Math.min(screenD, screenDh) < minD * 0.5) return skip("tooThin");
+            if (Math.max(screenD, screenDh) > canvasMin * 0.8) return skip("tooBig");
+            // NOT document.contains(dest): the scene is rendered to
+            // an OFFSCREEN canvas and blitted to the main canvas
+            // (contextDrawFullCanvas), so tank sprites land on the
+            // offscreen scene canvas -- requiring the visible canvas
+            // rejected every real tank while lobby buttons, drawn
+            // straight onto the main canvas, passed and got candy.
+            // Accept main-sized dest canvases (main or scene), reject
+            // small cache-composition canvases (sprite-sized), where
+            // candy would bake in and then double-draw on the blit.
+            const main = typeof document !== "undefined"
+                ? document.getElementById("canvas") : null;
+            if (main && this.canvas && this.canvas !== main &&
+                    (this.canvas.width < main.width * 0.5 ||
+                     this.canvas.height < main.height * 0.5))
+                return skip("cacheDest");
+            if (img === this.canvas) return skip("selfBlit");
             // Pixel classification: tank sprite only, never nickname
             // text or trap sprites (see classifySprite above).
             let cls = null;
@@ -729,8 +790,9 @@ const API_BASE = (() => {
             drawCandy(this, { x: cx, y: cy, r: (rx + ry) / 2, rx, ry },
                 null, false, variant);
             dbg.bodyDetected++;
-            dbg.lastBody = `sprite ${iw}x${ih} screenD=${screenD.toFixed(1)} ` +
-                `body=${cx.toFixed(0)},${cy.toFixed(0)} r=${rx.toFixed(0)}x${ry.toFixed(0)}`;
+            dbg.lastBody = `sprite ${a.length}arg ${iw}x${ih} screenD=${screenD.toFixed(1)} ` +
+                `body=${cx.toFixed(0)},${cy.toFixed(0)} r=${rx.toFixed(0)}x${ry.toFixed(0)} ` +
+                `dest=${this.canvas?.width || 0}x${this.canvas?.height || 0}`;
         } catch (e) { dbg.candyError = String(e?.message || e); }
         return result;
     };
