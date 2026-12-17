@@ -1186,6 +1186,7 @@ export default class SandboxBots {
         // stillness, Landmine charges). Relocate if nobody comes.
         // Low HP / base retreat keeps normal behaviour.
         const stealth = !!tank.definition.flags.invisibility;
+        let stealthCamped = false;
         if (stealth && !bot.retreating
             && tank.healthData.values.health / tank.healthData.values.maxHealth >= 0.35) {
             const isRamStealth = archetype.range === 0;
@@ -1197,9 +1198,20 @@ export default class SandboxBots {
             if (enemyDist > ambushRange) {
                 // Nobody in ambush range: go camp / stay camped.
                 if (tick >= bot.campUntilTick) {
-                    bot.campX = (Math.random() - 0.5) * this.arena.width * 0.62;
-                    bot.campY = (Math.random() - 0.5) * this.arena.height * 0.62;
-                    bot.campUntilTick = tick + 25 * 25; // ~25s per spot
+                    // Camp where players farm: near a shape cluster,
+                    // offset so the bot is not sitting on the shapes
+                    // (and not shooting them -- fire is cleared below).
+                    const farm = this.tickFarm.length
+                        ? this.tickFarm[Math.floor(Math.random() * this.tickFarm.length)] : null;
+                    if (farm) {
+                        const a = Math.random() * Math.PI * 2;
+                        bot.campX = farm.positionData.values.x + Math.cos(a) * 520;
+                        bot.campY = farm.positionData.values.y + Math.sin(a) * 520;
+                    } else {
+                        bot.campX = (Math.random() - 0.5) * this.arena.width * 0.62;
+                        bot.campY = (Math.random() - 0.5) * this.arena.height * 0.62;
+                    }
+                    bot.campUntilTick = tick + 45 * 25; // ~45s per spot
                 }
                 const cdx = bot.campX - pos.x, cdy = bot.campY - pos.y;
                 const campDist = Math.hypot(cdx, cdy);
@@ -1208,6 +1220,7 @@ export default class SandboxBots {
                     moveX = cdx / campDist; moveY = cdy / campDist;
                 } else {
                     moveX = 0; moveY = 0; // sit still -> fade invisible
+                    stealthCamped = true;
                 }
                 if (!bot.target) {
                     // No enemy known: slow barrel sweep while hidden.
@@ -1244,6 +1257,7 @@ export default class SandboxBots {
                 if (v2 < 9) continue;
                 const tca = (dx * vx + dy * vy) / v2; // ticks to closest approach
                 if (tca < 0 || tca > 24) continue;
+                if (stealthCamped && tca > 7) continue;
                 const cx = dx - vx * tca, cy = dy - vy * tca;
                 const miss = Math.hypot(cx, cy);
                 const danger = mySize + e.physicsData.values.size + 34;
