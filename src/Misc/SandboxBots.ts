@@ -142,6 +142,10 @@ interface BotSlot {
     /** Cached bullet-dodge vector (recomputed every other tick). */
     evadeX: number;
     evadeY: number;
+    /** Stealth camping: spot + relocate deadline (invisibility tanks). */
+    campX: number;
+    campY: number;
+    campUntilTick: number;
 }
 
 export default class SandboxBots {
@@ -587,6 +591,9 @@ export default class SandboxBots {
                 retreating: false,
                 evadeX: 0,
                 evadeY: 0,
+                campX: 0,
+                campY: 0,
+                campUntilTick: 0,
             };
             if (this.practiceMode !== "none") slot.teamIndex = this.smallestTeamIndex();
             this.bots.push(slot);
@@ -1148,6 +1155,54 @@ export default class SandboxBots {
             }
         } else {
             bot.retreating = false;
+        }
+
+        // Stealth camping (Stalker / Ambusher / Landmine): invisibility
+        // only builds while still and not firing, which the generic
+        // chase/farm behaviour never allows. So: pick a camp spot,
+        // sit there invisible, track the nearest enemy with aim only,
+        // and ambush when they come in range (snipers shoot from
+        // stillness, Landmine charges). Relocate if nobody comes.
+        // Low HP / base retreat keeps normal behaviour.
+        const stealth = !!tank.definition.flags.invisibility;
+        if (stealth && !bot.retreating
+            && tank.healthData.values.health / tank.healthData.values.maxHealth >= 0.35) {
+            const isRamStealth = archetype.range === 0;
+            const ambushRange = isRamStealth ? 300 : 1080;
+            const enemyDist = bot.target
+                ? Math.hypot(bot.target.positionData.values.x - pos.x,
+                    bot.target.positionData.values.y - pos.y)
+                : Infinity;
+            if (enemyDist > ambushRange) {
+                // Nobody in ambush range: go camp / stay camped.
+                if (tick >= bot.campUntilTick) {
+                    bot.campX = (Math.random() - 0.5) * this.arena.width * 0.62;
+                    bot.campY = (Math.random() - 0.5) * this.arena.height * 0.62;
+                    bot.campUntilTick = tick + 25 * 25; // ~25s per spot
+                }
+                const cdx = bot.campX - pos.x, cdy = bot.campY - pos.y;
+                const campDist = Math.hypot(cdx, cdy);
+                bot.inputs.flags &= ~(InputFlags.leftclick | InputFlags.rightclick);
+                if (campDist > 90) {
+                    moveX = cdx / campDist; moveY = cdy / campDist;
+                } else {
+                    moveX = 0; moveY = 0; // sit still -> fade invisible
+                }
+                if (!bot.target) {
+                    // No enemy known: slow barrel sweep while hidden.
+                    const sweep = tick / 90 + bot.aimWobblePhase;
+                    bot.inputs.mouse.set({
+                        x: pos.x + Math.cos(sweep) * 400,
+                        y: pos.y + Math.sin(sweep) * 400,
+                    });
+                }
+                // else keep the intercept aim set above (aiming does
+                // not break invisibility; only moving/firing does).
+            } else if (!isRamStealth) {
+                // Sniper ambush: fire from stillness, no strafing.
+                moveX = 0; moveY = 0;
+            }
+            // Landmine in range: keep the ram intercept from above.
         }
 
         // Bullet dodging: scan enemy projectiles every other tick,
