@@ -491,19 +491,29 @@ const API_BASE = (() => {
     const spriteCache = typeof WeakMap !== "undefined" ? new WeakMap() : null;
     let sampleCanvas = null, sampleCtx = null;
     const classifySprite = (img, sx, sy, sw, sh) => {
-        const S = 32;
+        // Preserve source aspect: real tank sprites are WIDE
+        // (147x62 body+barrel, debug 2026-12-17), and squashing
+        // them to 32x32 distorted every statistic -- the normal
+        // blue/red tank measured cov=0.41 bboxFill=0.74 bal=0.59
+        // body=0.61 text=0.38 centre=0.94 ring=0.86/0.40 and was
+        // rejected only by textRatio<=0.3 (black body/barrel
+        // borders count as textLike); skin appeared only when
+        // hit/dead, when the flash recolour changed the ratios.
+        const MAXS = 64;
+        let W = MAXS, H = MAXS;
+        if (sw >= sh) H = Math.max(16, Math.round(MAXS * sh / sw));
+        else W = Math.max(16, Math.round(MAXS * sw / sh));
         if (!sampleCanvas) {
             if (typeof document === "undefined") return null;
             sampleCanvas = document.createElement("canvas");
-            sampleCanvas.width = S; sampleCanvas.height = S;
             sampleCtx = sampleCanvas.getContext("2d", { willReadFrequently: true });
             if (!sampleCtx) return null;
         }
-        sampleCtx.clearRect(0, 0, S, S);
-        origDrawImage.call(sampleCtx, img, sx, sy, sw, sh, 0, 0, S, S);
-        const data = sampleCtx.getImageData(0, 0, S, S).data;
-        // Fingerprint first: identical sprite content reuses the
-        // cached verdict without re-running the stats.
+        if (sampleCanvas.width !== W) sampleCanvas.width = W;
+        if (sampleCanvas.height !== H) sampleCanvas.height = H;
+        sampleCtx.clearRect(0, 0, W, H);
+        origDrawImage.call(sampleCtx, img, sx, sy, sw, sh, 0, 0, W, H);
+        const data = sampleCtx.getImageData(0, 0, W, H).data;
         let fp = 0;
         for (let i = 0; i < data.length; i += 16)
             fp = (fp * 31 + data[i] + data[i + 3] * 7) >>> 0;
@@ -512,82 +522,148 @@ const API_BASE = (() => {
         const hit = perImg?.get(key);
         if (hit && hit.fp === fp) return hit;
         let opaque = 0, bodyish = 0, textLike = 0;
-        let minX = S, maxX = -1, minY = S, maxY = -1;
-        const mask = new Uint8Array(S * S);
-        for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) {
-            const i = (y * S + x) * 4;
+        let minX = W, maxX = -1, minY = H, maxY = -1;
+        const mask = new Uint8Array(W * H);
+        const bodyMask = new Uint8Array(W * H);
+        const textMask = new Uint8Array(W * H);
+        for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+            const i = (y * W + x) * 4;
             const r = data[i], g = data[i + 1], b = data[i + 2], a = data[i + 3];
             if (a <= 96) continue;
             opaque++;
-            mask[y * S + x] = 1;
+            mask[y * W + x] = 1;
             if (x < minX) minX = x; if (x > maxX) maxX = x;
             if (y < minY) minY = y; if (y > maxY) maxY = y;
             const mx = Math.max(r, g, b), mn = Math.min(r, g, b);
-            // Body/team/AC/boss colours are saturated; barrel #999,
-            // border #555 and fallen/box greys are mid greys. White
-            // text and black outline are neither.
-            if (mx - mn > 40 || (mx - mn <= 24 && mn >= 60 && mx <= 215)) bodyish++;
-            if ((r > 235 && g > 235 && b > 235) || (r < 45 && g < 45 && b < 45)) textLike++;
+            if (mx - mn > 40 || (mx - mn <= 24 && mn >= 60 && mx <= 215)) {
+                bodyish++; bodyMask[y * W + x] = 1;
+            }
+            if ((r > 235 && g > 235 && b > 235) || (r < 45 && g < 45 && b < 45)) {
+                textLike++; textMask[y * W + x] = 1;
+            }
         }
-        const coverage = opaque / (S * S);
+        const coverage = opaque / (W * H);
         const bboxW = maxX >= minX ? maxX - minX + 1 : 0;
         const bboxH = maxY >= minY ? maxY - minY + 1 : 0;
         const bboxFill = bboxW && bboxH ? opaque / (bboxW * bboxH) : 0;
-        // Halves/centre relative to the opaque bbox, not the canvas:
-        // a tank sprite's body need not sit at the canvas centre
-        // (barrel protrusion shifts it), but within its own bbox a
-        // circle+barrel is still far more balanced than a triangle
-        // (halves ratio ~1/3 along its pointing axis).
         let left = 0, right = 0, top = 0, bottom = 0, centre = 0, centreN = 0;
-        // Ring-sector fill: a round body fills every angular sector
-        // of an annulus around its centre; a star trap's arms leave
-        // the between-arm sectors empty in that annulus, and a
-        // triangle leaves the sectors past its slanted sides empty.
-        const sectorHit = new Array(12).fill(0), sectorN = new Array(12).fill(0);
         if (bboxW && bboxH) {
             const midX = (minX + maxX) / 2, midY = (minY + maxY) / 2;
             for (let y = minY; y <= maxY; y++) for (let x = minX; x <= maxX; x++) {
                 if (Math.abs(x - midX) <= bboxW * 0.125 &&
                         Math.abs(y - midY) <= bboxH * 0.125) {
                     centreN++;
-                    if (mask[y * S + x]) centre++;
+                    if (mask[y * W + x]) centre++;
                 }
-                const ndx = (x - midX) / bboxW, ndy = (y - midY) / bboxH;
-                const nr = Math.hypot(ndx, ndy);
-                if (nr >= 0.38 && nr <= 0.46) {
-                    let sector = Math.floor((Math.atan2(ndy, ndx) + Math.PI) /
-                        (Math.PI * 2) * 12);
-                    if (sector > 11) sector = 11;
-                    sectorN[sector]++;
-                    if (mask[y * S + x]) sectorHit[sector]++;
-                }
-                if (!mask[y * S + x]) continue;
+                if (!mask[y * W + x]) continue;
                 if (x < midX) left++; else right++;
                 if (y < midY) top++; else bottom++;
             }
         }
-        let ringMin = 1, ringHit = 0, ringN = 0;
-        for (let s = 0; s < 12; s++) {
-            ringHit += sectorHit[s]; ringN += sectorN[s];
-            if (sectorN[s] >= 3) ringMin = Math.min(ringMin, sectorHit[s] / sectorN[s]);
-        }
-        const ringFrac = ringN ? ringHit / ringN : 0;
         const balance = opaque
             ? Math.min(left, right) / Math.max(left, right, 1) *
               Math.min(top, bottom) / Math.max(top, bottom, 1)
             : 0;
+        // Locate the body circle, not the sprite centre: in a wide
+        // body+barrel sprite the longest opaque COLUMN run is the
+        // body diameter (barrel columns are only barrel-width
+        // tall); in a tall sprite the longest ROW run is. Columns
+        // whose run is near that maximum sit through the body, so
+        // their median x is the body centre x and that column's
+        // run midpoint is centre y (mirrored for rows).
+        const colRun = [], rowRun = [];
+        for (let x = 0; x < W; x++) {
+            let best = 0, bestStart = 0, run = 0, start = 0;
+            for (let y = 0; y <= H; y++) {
+                if (y < H && mask[y * W + x]) { if (!run) start = y; run++; }
+                else { if (run > best) { best = run; bestStart = start; } run = 0; }
+            }
+            colRun.push({ len: best, start: bestStart });
+        }
+        for (let y = 0; y < H; y++) {
+            let best = 0, bestStart = 0, run = 0, start = 0;
+            for (let x = 0; x <= W; x++) {
+                if (x < W && mask[y * W + x]) { if (!run) start = x; run++; }
+                else { if (run > best) { best = run; bestStart = start; } run = 0; }
+            }
+            rowRun.push({ len: best, start: bestStart });
+        }
+        const maxCol = Math.max(0, ...colRun.map(c => c.len));
+        const maxRow = Math.max(0, ...rowRun.map(c => c.len));
+        let bodyCx = W / 2, bodyCy = H / 2, bodyD = 0;
+        if (maxCol && maxCol <= maxRow) {
+            bodyD = maxCol;
+            const cols = [];
+            for (let x = 0; x < W; x++) if (colRun[x].len >= bodyD * 0.92) cols.push(x);
+            bodyCx = cols[Math.floor(cols.length / 2)] ?? W / 2;
+            const run = colRun[Math.round(bodyCx)];
+            bodyCy = run.start + run.len / 2 - 0.5;
+        } else if (maxRow) {
+            bodyD = maxRow;
+            const rows = [];
+            for (let y = 0; y < H; y++) if (rowRun[y].len >= bodyD * 0.92) rows.push(y);
+            bodyCy = rows[Math.floor(rows.length / 2)] ?? H / 2;
+            const run = rowRun[Math.round(bodyCy)];
+            bodyCx = run.start + run.len / 2 - 0.5;
+        }
+        const bodyR = bodyD / 2;
+        // Validate the located disc: a tank body fills it with
+        // body/barrel colours in every direction; a nickname's
+        // glyphs and a trap's triangle/star leave much of the
+        // disc empty even though their bbox stats can look tanky.
+        let discN = 0, discOpaque = 0, discBody = 0, discText = 0;
+        const sectorHit = new Array(12).fill(0), sectorN = new Array(12).fill(0);
+        if (bodyR > 2) {
+            for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+                const d = Math.hypot(x - bodyCx, y - bodyCy);
+                if (d <= bodyR * 0.92) {
+                    discN++;
+                    if (mask[y * W + x]) discOpaque++;
+                    if (bodyMask[y * W + x]) discBody++;
+                    if (textMask[y * W + x]) discText++;
+                }
+                if (d >= bodyR * 0.66 && d <= bodyR * 0.92) {
+                    let sector = Math.floor((Math.atan2(y - bodyCy, x - bodyCx) +
+                        Math.PI) / (Math.PI * 2) * 12);
+                    if (sector > 11) sector = 11;
+                    sectorN[sector]++;
+                    if (mask[y * W + x]) sectorHit[sector]++;
+                }
+            }
+        }
+        let ringMin = 1, ringHit = 0, ringN = 0;
+        for (let s2 = 0; s2 < 12; s2++) {
+            ringHit += sectorHit[s2]; ringN += sectorN[s2];
+            if (sectorN[s2] >= 3) ringMin = Math.min(ringMin, sectorHit[s2] / sectorN[s2]);
+        }
         const stats = {
             coverage, bboxFill, balance,
             bodyRatio: opaque ? bodyish / opaque : 0,
             textRatio: opaque ? textLike / opaque : 0,
             centreRatio: centreN ? centre / centreN : 0,
-            ringMin, ringFrac, bboxW: bboxW / S, bboxH: bboxH / S
+            ringMin, ringFrac: ringN ? ringHit / ringN : 0,
+            bboxW: bboxW / W, bboxH: bboxH / H,
+            discFill: discN ? discOpaque / discN : 0,
+            discBody: discN ? discBody / discN : 0,
+            discText: discN ? discText / discN : 0,
+            bodyDFrac: bodyD / Math.max(1, Math.min(W, H))
         };
-        const verdict = coverage >= 0.18 && bboxFill >= 0.48 &&
-            balance >= 0.30 && ringFrac >= 0.45 && stats.bodyRatio >= 0.6 &&
-            stats.textRatio <= 0.3 && stats.centreRatio >= 0.55 &&
-            stats.bboxW >= 0.45 && stats.bboxH >= 0.45;
-        const entry = { fp, verdict, stats };
+        // Thresholds anchored on the real rejected tank
+        // (cov .41 bboxFill .74 bal .59 body .61 text .38
+        // centre .94 ring .86/.40): textRatio is NOT a hard gate
+        // at 0.3 -- borders inflate it. Nickname/head-score text
+        // is excluded by discFill/discBody (glyphs do not fill a
+        // disc with body colours), traps by discFill/ring.
+        const verdict = coverage >= 0.14 && bboxFill >= 0.42 &&
+            balance >= 0.20 && stats.bodyRatio >= 0.50 &&
+            stats.textRatio <= 0.48 && stats.centreRatio >= 0.45 &&
+            stats.discFill >= 0.82 && stats.discBody >= 0.48 &&
+            stats.discText <= 0.48 && stats.ringFrac >= 0.70 &&
+            stats.ringMin >= 0.30 && stats.bodyDFrac >= 0.42;
+        const entry = { fp, verdict, stats, body: {
+            u: (bodyCx + 0.5) / W, v: (bodyCy + 0.5) / H,
+            ru: bodyR / W, rv: bodyR / H
+        } };
         if (spriteCache) {
             if (!perImg) { perImg = new Map(); spriteCache.set(img, perImg); }
             if (perImg.size > 8) perImg.clear();
@@ -611,14 +687,16 @@ const API_BASE = (() => {
                 dx = a[5]; dy = a[6]; dw = a[7]; dh = a[8];
             } else return result;
             const aspect = Math.abs(dw / dh);
-            if (aspect < 0.75 || aspect > 1.33) return result;
+            if (aspect < 0.30 || aspect > 3.2) return result; // wide body+barrel sprites are ~2.4
             let scale = 1, scaleY = 1, t = null;
             try { t = this.getTransform(); scale = Math.hypot(t.a, t.b) || 1; scaleY = Math.hypot(t.c, t.d) || scale; } catch { /* old canvas */ }
             const screenD = Math.abs(dw) * scale;
             const screenDh = Math.abs(dh) * scaleY;
             const canvasMin = Math.min(this.canvas?.width || 0, this.canvas?.height || 0);
             const minD = Math.max(8, canvasMin * 0.028);
-            if (Math.min(screenD, screenDh) < minD || Math.max(screenD, screenDh) > canvasMin * 0.65) return result;
+            if (Math.max(screenD, screenDh) < minD * 1.4 ||
+                    Math.min(screenD, screenDh) < minD * 0.5 ||
+                    Math.max(screenD, screenDh) > canvasMin * 0.8) return result;
             // Only blits onto the visible canvas, not cache-to-cache.
             if (this.canvas && typeof document !== "undefined" &&
                     !document.contains(this.canvas)) return result;
@@ -631,18 +709,28 @@ const API_BASE = (() => {
                 `${cls.verdict ? "tank" : "reject"} cov=${cls.stats.coverage.toFixed(2)} ` +
                 `bboxFill=${cls.stats.bboxFill.toFixed(2)} bal=${cls.stats.balance.toFixed(2)} ` +
                 `body=${cls.stats.bodyRatio.toFixed(2)} text=${cls.stats.textRatio.toFixed(2)} ` +
-                `centre=${cls.stats.centreRatio.toFixed(2)} ring=${cls.stats.ringFrac.toFixed(2)}/${cls.stats.ringMin.toFixed(2)}`;
+                `centre=${cls.stats.centreRatio.toFixed(2)} ring=${cls.stats.ringFrac.toFixed(2)}/${cls.stats.ringMin.toFixed(2)} ` +
+                `disc=${cls.stats.discFill.toFixed(2)}/${cls.stats.discBody.toFixed(2)} bodyUV=${cls.body.u.toFixed(2)},${cls.body.v.toFixed(2)}`;
             if (!cls?.verdict) { dbg.spriteReject++; return result; }
+            // Swirl centred on the BODY circle located in the
+            // sprite pixels, not the sprite centre (wide sprite:
+            // body sits left of centre, barrel to the right).
+            const cx = dx + cls.body.u * dw, cy = dy + cls.body.v * dh;
+            const rx = cls.body.ru * Math.abs(dw), ry = cls.body.rv * Math.abs(dh);
+            if (Math.min(rx * scale, ry * scaleY) * 2 < minD) {
+                dbg.spriteReject++; return result;
+            }
             dbg.spriteAccept++;
-            const cx = dx + dw / 2, cy = dy + dh / 2, r = Math.abs(dw) / 2;
-            const ry = Math.abs(dh) / 2;
             const tt = t || { a: 1, b: 0, c: 0, d: 1, e: 0, f: 0 };
             const variant = assignCandyVariant(
                 tt.a * cx + tt.c * cy + tt.e,
-                tt.b * cx + tt.d * cy + tt.f, screenD / 2);
-            drawCandy(this, { x: cx, y: cy, r, rx: r, ry }, null, false, variant);
+                tt.b * cx + tt.d * cy + tt.f,
+                (rx * scale + ry * scaleY) / 2);
+            drawCandy(this, { x: cx, y: cy, r: (rx + ry) / 2, rx, ry },
+                null, false, variant);
             dbg.bodyDetected++;
-            dbg.lastBody = `sprite ${iw}x${ih} screenD=${screenD.toFixed(1)}`;
+            dbg.lastBody = `sprite ${iw}x${ih} screenD=${screenD.toFixed(1)} ` +
+                `body=${cx.toFixed(0)},${cy.toFixed(0)} r=${rx.toFixed(0)}x${ry.toFixed(0)}`;
         } catch (e) { dbg.candyError = String(e?.message || e); }
         return result;
     };
