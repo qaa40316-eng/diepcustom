@@ -34,7 +34,7 @@ window.__seasonalEffect = (() => {
 // 0xBBBBBB rendered as a grey wash over the tank body -- Christmas
 // viewers get actual white; maze walls whiten too, seasonally),
 // 18 hexagon=deep red. Shiny (7) deliberately untouched.
-window.__christmasPalette = { 8: 0xD62828, 9: 0x1B8A4B, 10: 0xF2B705, 11: 0xF5F5F5, 14: 0xFFFFFF, 18: 0x9D0C1D };
+window.__christmasPalette = { 8: 0xD62828, 9: 0x1B8A4B, 10: 0xF2B705, 11: 0xF5F5F5, 14: 0xFFFFFF, 18: 0xFFD6E7 };
 window.__setSeasonalEffect = value => {
     window.__seasonalEffect = value === "christmas" ? "christmas" : "none";
     try { window.localStorage.setItem("seasonalEffect", window.__seasonalEffect); } catch { /* private mode */ }
@@ -551,11 +551,13 @@ setInterval(() => window.__pollSeasonalEffect(), 5000);
                     // shiny hexagons are green (index 7) and never match.
                     const isHexagon = n === 6 && isHexagonFill(style) &&
                         rMax * scale >= 20;
-                    if (isHexagon && style !== "#9d0c1d") {
+                    if (isHexagon && style !== "#ffd6e7") {
+                        // Light pink, paler than crasher pink (user).
                         this.save();
-                        this.fillStyle = "#9d0c1d";
+                        this.fillStyle = "#ffd6e7";
                         origFill.apply(this, a);
                         this.restore();
+                        pendingRepaintStroke = { ctx: this, color: "#f4a7c3" };
                     }
                     this.save();
                     // Rebuild clip from captured pts (fill(Path2D):
@@ -565,11 +567,29 @@ setInterval(() => window.__pollSeasonalEffect(), 5000);
                     for (let i = 1; i < pts.length; i++) origLine.call(this, pts[i][0], pts[i][1]);
                     this.closePath(); this.clip();
                     this.translate(cx, cy); this.rotate(ribbonAngle);
-                    this.fillStyle = isHexagon ? "#f2b705"
-                        : style === "#f2b705" || style === "#f5f5f5" ? "#d62828" : "#ffffff";
-                    const w = rMax * 0.34, len = rMax * 2.2;
-                    this.fillRect(-w / 2, -len / 2, w, len);
-                    this.fillRect(-len / 2, -w / 2, len, w);
+                    if (isHexagon) {
+                        // Bow on top (user: only a bow, no ribbon cross):
+                        // two loops + knot, deep red on light pink.
+                        const bw = rMax * 0.62, bh = rMax * 0.42;
+                        this.fillStyle = "#d62828";
+                        for (const dir of [-1, 1]) {
+                            origBegin.call(this);
+                            origMove.call(this, 0, 0);
+                            this.quadraticCurveTo(dir * bw, -bh, dir * bw, 0);
+                            this.quadraticCurveTo(dir * bw, bh, 0, 0);
+                            this.closePath();
+                            origFill.call(this);
+                        }
+                        origBegin.call(this);
+                        origArc.call(this, 0, 0, rMax * 0.16, 0, Math.PI * 2);
+                        this.fillStyle = "#9d0c1d";
+                        origFill.call(this);
+                    } else {
+                        this.fillStyle = style === "#f2b705" || style === "#f5f5f5" ? "#d62828" : "#ffffff";
+                        const w = rMax * 0.34, len = rMax * 2.2;
+                        this.fillRect(-w / 2, -len / 2, w, len);
+                        this.fillRect(-len / 2, -w / 2, len, w);
+                    }
                     this.restore();
                     dbg.ribbon++;
                 }
