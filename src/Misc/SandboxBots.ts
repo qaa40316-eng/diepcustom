@@ -1188,6 +1188,22 @@ export default class SandboxBots {
             moveY = moveY * 0.3 + bot.evadeY;
         }
 
+        // Flee Arena Closer / godmode tanks: they are not valid targets,
+        // but contact with an AC still kills, so keep clear of them.
+        for (const other of this.arena.getAlivePlayers() as TankBody[]) {
+            if (other === tank || !Entity.exists(other) || other.deletionAnimation) continue;
+            if (!other.arenaCloserForm && !other.isInvulnerable) continue;
+            const dx = pos.x - other.positionData.values.x;
+            const dy = pos.y - other.positionData.values.y;
+            const dist = Math.hypot(dx, dy);
+            const safe = other.arenaCloserForm ? 780 : 520;
+            if (dist > 0 && dist < safe) {
+                const w = (1 - dist / safe) * 2.6;
+                moveX += dx / dist * w;
+                moveY += dy / dist * w;
+            }
+        }
+
         // Steer back inside the arena near the border (not while
         // retreating: bases sit on the border itself).
         if (!bot.retreating) {
