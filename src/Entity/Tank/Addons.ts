@@ -629,7 +629,7 @@ export function createCandySwirl(owner: BarrelBase) {
             const tm = (t0 + t1) / 2;
             const a = a0 + twist * (tm / tScale);
             const length = (t1 - t0) * R * 2.6;
-            const width = Math.max(0.14 * R, tm * R * (Math.PI / blades) * 1.3);
+            const width = Math.max(0.14 * R, tm * R * (Math.PI / blades) * 1.12);
             const tilt = Math.atan2(twist * (tm / tScale), 1);
             makeChild(2, length, width,
                 Math.cos(a) * tm * R, Math.sin(a) * tm * R,
