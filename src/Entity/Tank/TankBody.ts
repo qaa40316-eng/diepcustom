@@ -551,6 +551,18 @@ export default class TankBody extends LivingEntity implements BarrelBase {
 
         super.tick(tick);
 
+        // Player AC form must stay fully inside the arena: generic
+        // keepInArena only clamps the centre to bounds + 200 padding,
+        // and AC radius is 175, so the whole body could sit outside
+        // the border (user report 2026-12-17).
+        if (this.arenaCloserForm) {
+            const arena = this.game.arena.arenaData.values;
+            const size = this.physicsData.values.size;
+            const pos = this.positionData.values;
+            pos.x = Math.max(arena.leftX + size, Math.min(arena.rightX - size, pos.x));
+            pos.y = Math.max(arena.topY + size, Math.min(arena.bottomY - size, pos.y));
+        }
+
         // If we're currently in a deletion animation
         if (this.deletionAnimation) return;
 
