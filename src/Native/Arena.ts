@@ -416,6 +416,14 @@ export default class ArenaEntity extends Entity implements TeamGroupEntity {
             const team = this.bossIndicatorTeams[i];
             const boss = bosses[i];
             if (boss) {
+                // The client only keeps a mothership arrow while a
+                // living entity belongs to that team; a bare fake team
+                // showed briefly at creation then vanished at range.
+                // Attach the boss itself (relations only, body colour
+                // untouched) like a real Mothership's team link.
+                if (boss.relationsData && boss.relationsData.values.team !== team) {
+                    boss.relationsData.values.team = team;
+                }
                 team.teamData.mothershipX = boss.positionData.values.x;
                 team.teamData.mothershipY = boss.positionData.values.y;
                 team.teamData.flags |= TeamFlags.hasMothership;
