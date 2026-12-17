@@ -517,7 +517,7 @@ setInterval(() => window.__pollSeasonalEffect(), 5000);
                     dbg.candyImmediate++;
                 } catch (e) { dbg.candyError = String(e?.message || e); }
                 pendingCandy = { ctx: this, body, pts: pts.slice(), transform, variant };
-            } else if (pts.length === 3 && rMax * scale > minCandyR * 2.2 && /^#[0-9a-f]{6}$/.test(style)
+            } else if (pts.length === 3 && rMax * scale > minCandyR * 2.6 && /^#[0-9a-f]{6}$/.test(style)
                     && parseInt(style.slice(3,5),16) > parseInt(style.slice(1,3),16) + 20
                     && parseInt(style.slice(3,5),16) > parseInt(style.slice(5,7),16) + 20) {
                 // Defender damage flash: lightened gift green, not in
@@ -555,7 +555,7 @@ setInterval(() => window.__pollSeasonalEffect(), 5000);
                     this.restore();
                     pendingRepaintStroke = { ctx: this, color: "#f177dd", gift: style };
                     dbg.notBody++;
-                } else if (pts.length <= 4 && rMax * scale > minCandyR * 2.2) {
+                } else if (pts.length <= 4 && rMax * scale > minCandyR * 2.6) {
                     // Boss-sized triangle/square (Guardian 135,
                     // Defender 150, Summoner 150) vs XP shapes (55):
                     // bosses stay original in Christmas mode. The
