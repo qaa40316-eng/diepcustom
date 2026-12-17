@@ -331,6 +331,19 @@ setInterval(() => window.__pollSeasonalEffect(), 5000);
     };
     proto.stroke = function (...a) {
         if (on() && pendingRepaintStroke && pendingRepaintStroke.ctx === this && !a.length) {
+            // The next stroke may be a barrel (grey) drawn between body
+            // fill and body border -- repainting that made Defender's
+            // trap launcher border red and left the body border green.
+            // Only consume the pending repaint on a coloured stroke.
+            const ss = String(this.strokeStyle).toLowerCase();
+            const m = /^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/.exec(ss)
+                || /^rgba?\((\d+),(\d+),(\d+)/.exec(ss);
+            if (m && pendingRepaintStroke.gift !== "#f5f5f5") {
+                const v = m.slice(1).map(x => parseInt(x, ss.startsWith("#") ? 16 : 10));
+                if (Math.max(...v) - Math.min(...v) < 24) {
+                    return origStroke.apply(this, a);
+                }
+            }
             this.save();
             this.strokeStyle = darken(pendingRepaintStroke.color);
             const r = origStroke.apply(this, a);
@@ -468,7 +481,7 @@ setInterval(() => window.__pollSeasonalEffect(), 5000);
                 this.fillStyle = projectileOriginal;
                 origFill.apply(this, a);
                 this.restore();
-                pendingRepaintStroke = { ctx: this, color: projectileOriginal };
+                pendingRepaintStroke = { ctx: this, color: projectileOriginal, gift: style };
                 return result;
             }
             if (false && body && body.r * scale >= minCandyR && !noCandyFills.has(style) &&
@@ -499,6 +512,18 @@ setInterval(() => window.__pollSeasonalEffect(), 5000);
                     dbg.candyImmediate++;
                 } catch (e) { dbg.candyError = String(e?.message || e); }
                 pendingCandy = { ctx: this, body, pts: pts.slice(), transform, variant };
+            } else if (pts.length === 3 && rMax > 70 && /^#[0-9a-f]{6}$/.test(style)
+                    && parseInt(style.slice(3,5),16) > parseInt(style.slice(1,3),16) + 20
+                    && parseInt(style.slice(3,5),16) > parseInt(style.slice(5,7),16) + 20) {
+                // Defender damage flash: lightened gift green, not in
+                // giftFills. Large green triangle = Defender flashing;
+                // repaint light red like the original flash.
+                this.save();
+                this.fillStyle = "#ff9d9e";
+                origFill.apply(this, a);
+                this.restore();
+                pendingRepaintStroke = { ctx: this, color: "#fc7677", gift: style };
+                dbg.notBody++;
             } else if ((!body || polygonShape) && pts.length >= 3 && pts.length <= 8 &&
                     (giftFills.has(style) || style === "#8aff69" ||
                      (pts.length === 6 && isHexagonFill(style)))) {
@@ -519,12 +544,12 @@ setInterval(() => window.__pollSeasonalEffect(), 5000);
                 let rMax = 0;
                 for (const [x, y] of pts)
                     rMax = Math.max(rMax, Math.hypot(x - cx, y - cy));
-                if (pts.length === 4 && style === "#d62828" && rMax < 45) {
+                if (pts.length === 3 && style === "#f5f5f5") {
                     this.save();
-                    this.fillStyle = "#ffe869";
+                    this.fillStyle = "#f177dd";
                     origFill.apply(this, a);
                     this.restore();
-                    pendingRepaintStroke = { ctx: this, color: "#ffe869" };
+                    pendingRepaintStroke = { ctx: this, color: "#f177dd", gift: style };
                     dbg.notBody++;
                 } else if (pts.length <= 4 && rMax > 70) {
                     // Boss-sized triangle/square (Guardian 135,
@@ -542,7 +567,7 @@ setInterval(() => window.__pollSeasonalEffect(), 5000);
                         this.fillStyle = original;
                         origFill.apply(this, a);
                         this.restore();
-                        pendingRepaintStroke = { ctx: this, color: original };
+                        pendingRepaintStroke = { ctx: this, color: original, gift: style };
                     }
                     dbg.notBody++;
                 } else if (pts.length === 6 && style === "#1b8a4b") {
@@ -557,7 +582,7 @@ setInterval(() => window.__pollSeasonalEffect(), 5000);
                     this.fillStyle = "#fc7677";
                     origFill.apply(this, a);
                     this.restore();
-                    pendingRepaintStroke = { ctx: this, color: "#fc7677" };
+                    pendingRepaintStroke = { ctx: this, color: "#fc7677", gift: style };
                     dbg.notBody++;
                 } else if (rMax * scale >= 8 &&
                         // Pink/cyan 6-gons only count as hexagons when
@@ -581,7 +606,7 @@ setInterval(() => window.__pollSeasonalEffect(), 5000);
                         this.fillStyle = "#ffd6e7";
                         origFill.apply(this, a);
                         this.restore();
-                        pendingRepaintStroke = { ctx: this, color: "#e75480" };
+                        pendingRepaintStroke = { ctx: this, color: "#e75480", gift: style };
                     }
                     this.save();
                     // Rebuild clip from captured pts (fill(Path2D):
