@@ -333,6 +333,22 @@ window.setupInput = () => {
             btn.blur();
         };
     }
+    // Godmode button (phone has no ; key): HTTP toggle, same
+    // render-socket swallow avoidance as bot/practice panels.
+    const godmodeToggle = document.getElementById("godmodeToggle");
+    if (godmodeToggle) {
+        godmodeToggle.addEventListener("mousedown", e => e.preventDefault());
+        godmodeToggle.onclick = () => {
+            const name = encodeURIComponent((window.__ownName || localStorage.getItem("name") || "").trim());
+            fetch(`/api/godmode?name=${name}`, { cache: "no-store" })
+                .then(r => r.json())
+                .then(d => {
+                    godmodeToggle.classList.toggle("open", !!d.godmode);
+                    godmodeToggle.setAttribute("aria-pressed", String(!!d.godmode));
+                }).catch(() => {});
+            godmodeToggle.blur();
+        };
+    }
     botMenuSlider.addEventListener("keydown", e => {
         // Arrow/Home/End adjust the slider natively; keep them out of
         // game movement. Any other key blurs and falls through to game.
