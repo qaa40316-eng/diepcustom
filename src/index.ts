@@ -26,7 +26,7 @@ import GameServer from "./Game";
 import TankDefinitions from "./Const/TankDefinitions";
 import Achievements from "./Const/Achievements";
 import { commandDefinitions } from "./Const/Commands";
-import { ColorsHexCode } from "./Const/Enums";
+import { ColorsHexCode, EntityTags } from "./Const/Enums";
 
 import FFAArena from "./Gamemodes/FFA";
 import Teams2Arena from "./Gamemodes/Team2";
@@ -400,6 +400,45 @@ app.get("/*", (res, req) => {
                 res.writeStatus("200 OK").end(JSON.stringify({
                     ok: true, ack: christmas, matched: matched.length,
                     mode, effect: christmas ? "christmas" : "none"
+                }));
+                return;
+            }
+            case "/bosses": {
+                // Light-purple boss direction indicator (client overlay):
+                // viewer camera + alive boss positions, polled 4x/s.
+                const params = new URLSearchParams(req.getQuery());
+                const mode = params.get("mode") || "";
+                const name = (params.get("name") || "").trim();
+                const ip = Buffer.from(res.getRemoteAddressAsText()).toString();
+                const inMode = [...allClients].filter(c => !mode || c.game.gamemode === mode);
+                const clientName = (c: Client) =>
+                    ((c.camera?.cameraData.values.player as any)?.nameData?.values?.name ?? "").trim();
+                let matched = name ? inMode.filter(c => clientName(c) === name) : [];
+                if (matched.length === 0) {
+                    const sameIp = inMode.filter(c => (c as any).ws?.getUserData?.().ipAddress === ip);
+                    if (sameIp.length === 1) matched = sameIp;
+                }
+                const viewer: any = matched[0];
+                const cam = viewer?.camera?.cameraData?.values;
+                const bosses: any[] = [];
+                if (viewer) {
+                    const entities = viewer.game.entities.inner;
+                    for (let i = 0; i <= viewer.game.entities.lastId; ++i) {
+                        const e: any = entities[i];
+                        if (!e || e.hash === 0 || !(e.entityTags & EntityTags.isBoss)) continue;
+                        if (e.deletionAnimation || (e.healthData?.values?.health ?? 0) <= 0) continue;
+                        bosses.push({
+                            name: e.nameData?.values?.name || "Boss",
+                            x: e.positionData.values.x,
+                            y: e.positionData.values.y,
+                        });
+                    }
+                }
+                res.writeHeader("Content-Type", "application/json");
+                res.writeStatus("200 OK").end(JSON.stringify({
+                    ok: true, matched: matched.length,
+                    camera: cam ? { x: cam.cameraX, y: cam.cameraY, fov: cam.FOV } : null,
+                    bosses,
                 }));
                 return;
             }
