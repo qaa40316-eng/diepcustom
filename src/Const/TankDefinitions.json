@@ -7663,7 +7663,7 @@
     "speed": 1.0,
     "maxHealth": 50,
     "preAddon": null,
-    "postAddon": "auto5",
+    "postAddon": "auto6",
     "sides": 1,
     "borderWidth": 15,
     "barrels": [],

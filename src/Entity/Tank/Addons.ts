@@ -376,6 +376,16 @@ class Auto2Addon extends Addon {
         this.createAutoTurrets(2);
     }
 }
+/** Auto 5 ring + centered Auto Turret (Auto 6). */
+class Auto6Addon extends Addon {
+    public constructor(owner: BarrelBase) {
+        super(owner);
+
+        this.createAutoTurrets(5);
+        new AutoTurret(owner);
+    }
+}
+
 /** 7 Auto Turrets */
 class Auto7Addon extends Addon {
     public constructor(owner: BarrelBase) {
@@ -538,6 +548,7 @@ export const AddonById: Record<addonId, typeof Addon | null> = {
     // not part of diep
     weirdspike: WeirdSpikeAddon,
     auto7: Auto7Addon,
+    auto6: Auto6Addon,
     auto2: Auto2Addon,
     autorocket: AutoRocketAddon,
     spiesk: SpieskAddon,

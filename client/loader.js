@@ -1298,6 +1298,41 @@ if (typeof CUSTOM_ADDONS !== "undefined") {
     };
 }
 
+// Auto 6 icon: Auto 5 ring + centered auto turret. Same geometry
+// as auto7 above, count 5 plus one center socket/barrel.
+if (typeof CUSTOM_ADDONS !== "undefined") {
+    CUSTOM_ADDONS.auto6 = entity => {
+        if (!(entity instanceof $Entity)) return;
+        const rotator = entity.createChild(false);
+        rotator.defaults();
+        rotator.physicsData.size = 5;
+        rotator.positionData.angle = 0.01;
+        rotator.positionData.isAngleAbsolute = true;
+        rotator.styleData.isVisible = false;
+        const count = 5;
+        for (let i = 0; i <= count; ++i) {
+            const center = i === count;
+            const socket = rotator.createChild(false);
+            socket.defaults();
+            socket.positionData.angle = center ? 0 : i * Math.PI * 2 / count;
+            socket.positionData.x = center ? 0 : Math.cos(socket.positionData.angle) * 40;
+            socket.positionData.y = center ? 0 : Math.sin(socket.positionData.angle) * 40;
+            socket.physicsData.size = 25;
+            socket.styleData.color = 1;
+            if (center) socket.styleData.showsAboveParent = true;
+            const barrel = socket.createChild(true);
+            barrel.defaults();
+            barrel.physicsData.size = 55;
+            barrel.physicsData.sides = 2;
+            barrel.physicsData.width = 0.7 * 42;
+            barrel.positionData.angle = 0;
+            barrel.positionData.x = barrel.physicsData.size / 2;
+            barrel.positionData.y = 0;
+            barrel.styleData.color = 1;
+        }
+    };
+}
+
 // Cyclone icon: "cyclonesquare" postAddon has no WASM builtin id.
 // Draw the center grey square from Cyclone.svg shrunk to 0.8x
 // (circumradius ~15.9, absolute icon size like the decadeturret
