@@ -560,7 +560,7 @@ export const AddonById: Record<addonId, typeof Addon | null> = {
  * natively. Each disc is christmasOnly -- Camera only sends them to
  * viewers whose seasonal setting is Christmas, so the per-client
  * scope of the setting is preserved and other players see nothing.
- * Cost: 24 non-physical children per tank/boss (no collisions),
+ * Cost: 73 non-physical children per tank/boss (no collisions),
  * packets only to Christmas viewers.
  * Variants (user spec, random per tank): white only, white+red,
  * white+green, alternating EVERY disc so the saturated colour is
@@ -576,45 +576,64 @@ export const AddonById: Record<addonId, typeof Addon | null> = {
 let candyVariantCounter = Math.floor(Math.random() * 3);
 export function createCandySwirl(owner: BarrelBase) {
     const variant = candyVariantCounter++ % 3;
-    const colors = variant === 0 ? [Color.Box]
-        : variant === 1 ? [Color.Box, Color.TeamRed]
-        : [Color.Box, Color.TeamGreen];
+    // Lollipop pinwheel (user reference 2026-12-17): full-coverage
+    // curved blades from center to edge, NOT dots on the body.
+    // Base = white disc covering the body; blades = 6 curved arms
+    // built from overlapping rectangle segments (sides=2) along a
+    // twisted radial path. Variant 0 blades use the body colour
+    // (white + body), 1 white+red, 2 white+green.
+    const bladeColor = variant === 0 ? owner.styleData.values.color
+        : variant === 1 ? Color.TeamRed
+        : Color.TeamGreen;
     const R = owner.physicsData.values.size;
-    const discs = 24;
-    const discR = R * (variant === 0 ? 0.09 : 0.115);
-    for (let i = 0; i < discs; i++) {
-        const t = 0.10 + 0.74 * (i / (discs - 1));
-        const angle = (i / (discs - 1)) * Math.PI * 4;
-        const disc = new ObjectEntity(owner.game);
-        disc.setParent(owner);
-        disc.relationsData.values.owner = owner;
-        disc.relationsData.values.team = owner.relationsData.values.team;
-        disc.christmasOnly = true;
-        disc.physicsData.values.sides = 1;
-        disc.physicsData.values.size = discR;
-        disc.physicsData.values.width = discR;
-        disc.positionData.values.x = Math.cos(angle) * t * R;
-        disc.positionData.values.y = Math.sin(angle) * t * R;
-        // Setters, not values.*: creation packets carry every field
-        // either way, but dirty flags keep later updates honest.
-        disc.styleData.color = colors[i % colors.length];
-        disc.styleData.borderWidth = Math.max(1, R * 0.025);
-        disc.styleData.values.flags |= StyleFlags.isVisible | StyleFlags.showsAboveParent;
-        disc.styleData.opacity = owner.styleData.values.opacity;
+    let layer = 0;
+    const makeChild = (sides: number, size: number, width: number,
+        x: number, y: number, angle: number, color: Color, borderWidth: number) => {
+        const child = new ObjectEntity(owner.game);
+        child.setParent(owner);
+        child.relationsData.values.owner = owner;
+        child.relationsData.values.team = owner.relationsData.values.team;
+        child.christmasOnly = true;
+        child.physicsData.values.sides = sides;
+        child.physicsData.values.size = size;
+        child.physicsData.values.width = width;
+        child.positionData.values.x = x;
+        child.positionData.values.y = y;
+        child.positionData.values.angle = angle;
+        child.styleData.color = color;
+        child.styleData.borderWidth = borderWidth;
+        child.styleData.values.flags |= StyleFlags.isVisible | StyleFlags.showsAboveParent;
+        child.styleData.opacity = owner.styleData.values.opacity;
         const ownerRef = owner;
-        const layer = i;
-        disc.tick = () => {
-            if (disc.deletionAnimation) return;
-            disc.styleData.opacity = ownerRef.styleData.values.opacity;
-            // Firing bumps the body zIndex above the new bullet
-            // (Bullet constructor); without re-topping, the body
-            // would also jump above discs created earlier and bury
-            // the swirl after the first shot. showsAboveParent
-            // should order discs over the parent, but keep zIndex
-            // unambiguous too -- update packets only reach viewers
-            // who have the disc in view (Christmas viewers).
-            if (disc.styleData.values.zIndex <= ownerRef.styleData.values.zIndex)
-                disc.styleData.zIndex = ownerRef.styleData.values.zIndex + 1 + layer;
+        const myLayer = layer++;
+        child.tick = () => {
+            if (child.deletionAnimation) return;
+            child.styleData.opacity = ownerRef.styleData.values.opacity;
+            if (child.styleData.values.zIndex <= ownerRef.styleData.values.zIndex)
+                child.styleData.zIndex = ownerRef.styleData.values.zIndex + 1 + myLayer;
         };
+        return child;
+    };
+    // White base disc (Color.Box recoloured true white for Christmas
+    // viewers by the client palette override).
+    makeChild(1, R * 0.99, R * 0.99, 0, 0, 0, Color.Box, Math.max(1, R * 0.05));
+    const blades = 6;
+    const segs = 12;
+    const twist = 1.6;
+    const tScale = 0.88;
+    for (let b = 0; b < blades; b++) {
+        const a0 = (2 * Math.PI * b) / blades;
+        for (let s = 0; s < segs; s++) {
+            const t0 = (s / segs) * tScale;
+            const t1 = ((s + 1) / segs) * tScale;
+            const tm = (t0 + t1) / 2;
+            const a = a0 + twist * (tm / tScale);
+            const length = (t1 - t0) * R * 1.9;
+            const width = Math.max(0.10 * R, tm * R * (Math.PI / blades) * 0.95);
+            const tilt = Math.atan2(twist * (tm / tScale), 1);
+            makeChild(2, length, width,
+                Math.cos(a) * tm * R, Math.sin(a) * tm * R,
+                a + tilt * 0.35, bladeColor, 0);
+        }
     }
 }
