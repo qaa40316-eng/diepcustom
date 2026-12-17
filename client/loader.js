@@ -1349,7 +1349,9 @@ if (typeof CUSTOM_ADDONS !== "undefined") {
             barrel.positionData.angle = 0;
             barrel.positionData.x = barrel.physicsData.size / 2;
             barrel.positionData.y = 0;
-            if (center) barrel.styleData.showsAboveParent = true;
+            // Center barrel stays UNDER its socket circle (only
+            // the part past the circle shows), like a real auto
+            // turret; the socket is the part above the body.
             barrel.styleData.color = 1;
         }
     };
