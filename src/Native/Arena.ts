@@ -435,14 +435,9 @@ export default class ArenaEntity extends Entity implements TeamGroupEntity {
             const team = this.bossIndicatorTeams[i];
             const boss = bosses[i];
             if (boss) {
-                // The client only keeps a mothership arrow while a
-                // living entity belongs to that team; a bare fake team
-                // showed briefly at creation then vanished at range.
-                // Attach the boss itself (relations only, body colour
-                // untouched) like a real Mothership's team link.
-                if (boss.relationsData && boss.relationsData.values.team !== team) {
-                    boss.relationsData.values.team = team;
-                }
+                // Do NOT assign the boss to this team: neutral bosses
+                // (Guardian/Defender/Summoner) share the arena team
+                // with shapes; re-teaming made them attack shapes.
                 // Jitter by 2 units on alternate updates: the client
                 // arrow timed out after ~2s when the position stopped
                 // changing (stationary boss), so keep updates flowing.
