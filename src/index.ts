@@ -506,7 +506,7 @@ app.get("/*", (res, req) => {
                 }
                 for (const c of matched) c.toggleArenaCloser();
                 res.writeHeader("Content-Type", "application/json");
-                res.writeStatus("200 OK").end(JSON.stringify({ ok: true, matched: matched.length, mode: appliedMode }));
+                res.writeStatus("200 OK").end(JSON.stringify({ ok: true, matched: matched.length, mode }));
                 return;
             }
         }
