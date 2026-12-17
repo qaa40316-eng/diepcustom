@@ -403,6 +403,29 @@ app.get("/*", (res, req) => {
                 }));
                 return;
             }
+            case "/arena-closer": {
+                // AC toggle over plain HTTP when render-state pairing
+                // failed (space only fired; pairing token expiry /
+                // same-IP ambiguity). Match by mode+name; same-IP
+                // fallback only when exactly one client matches, so a
+                // shared IP cannot toggle someone else's form.
+                const params = new URLSearchParams(req.getQuery());
+                const mode = params.get("mode") || "";
+                const name = (params.get("name") || "").trim();
+                const ip = Buffer.from(res.getRemoteAddressAsText()).toString();
+                const inMode = [...allClients].filter(c => !mode || c.game.gamemode === mode);
+                const clientName = (c: Client) =>
+                    ((c.camera?.cameraData.values.player as any)?.nameData?.values?.name ?? "").trim();
+                let matched = name ? inMode.filter(c => clientName(c) === name) : [];
+                if (matched.length === 0) {
+                    const sameIp = inMode.filter(c => (c as any).ws?.getUserData?.().ipAddress === ip);
+                    if (sameIp.length === 1) matched = sameIp;
+                }
+                for (const c of matched) c.toggleArenaCloser();
+                res.writeHeader("Content-Type", "application/json");
+                res.writeStatus("200 OK").end(JSON.stringify({ ok: true, matched: matched.length, mode }));
+                return;
+            }
         }
     }
 
