@@ -1330,14 +1330,17 @@ if (typeof CUSTOM_ADDONS !== "undefined") {
         const count = 5;
         for (let i = 0; i <= count; ++i) {
             const center = i === count;
-            const socket = rotator.createChild(false);
+            // Center turret hangs off the body directly (not the
+            // invisible rotator) and above the parent, or the body
+            // fill covers it in the icon.
+            const socket = (center ? entity : rotator).createChild(false);
             socket.defaults();
             socket.positionData.angle = center ? 0 : i * Math.PI * 2 / count;
             socket.positionData.x = center ? 0 : Math.cos(socket.positionData.angle) * 40;
             socket.positionData.y = center ? 0 : Math.sin(socket.positionData.angle) * 40;
             socket.physicsData.size = 25;
             socket.styleData.color = 1;
-            if (center) socket.styleData.showsAboveParent = true;
+            socket.styleData.showsAboveParent = true;
             const barrel = socket.createChild(true);
             barrel.defaults();
             barrel.physicsData.size = 55;
@@ -1346,6 +1349,7 @@ if (typeof CUSTOM_ADDONS !== "undefined") {
             barrel.positionData.angle = 0;
             barrel.positionData.x = barrel.physicsData.size / 2;
             barrel.positionData.y = 0;
+            barrel.styleData.showsAboveParent = true;
             barrel.styleData.color = 1;
         }
     };
