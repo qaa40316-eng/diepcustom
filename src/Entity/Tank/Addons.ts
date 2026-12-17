@@ -560,7 +560,7 @@ export const AddonById: Record<addonId, typeof Addon | null> = {
  * natively. Each disc is christmasOnly -- Camera only sends them to
  * viewers whose seasonal setting is Christmas, so the per-client
  * scope of the setting is preserved and other players see nothing.
- * Cost: 73 non-physical children per tank/boss (no collisions),
+ * Cost: 97 non-physical children per tank/boss (no collisions),
  * packets only to Christmas viewers.
  * Variants (user spec, random per tank): white only, white+red,
  * white+green, alternating EVERY disc so the saturated colour is
@@ -618,9 +618,9 @@ export function createCandySwirl(owner: BarrelBase) {
     // viewers by the client palette override).
     makeChild(1, R * 0.99, R * 0.99, 0, 0, 0, Color.Box, Math.max(1, R * 0.05));
     const blades = 6;
-    const segs = 12;
+    const segs = 16;
     const twist = 1.6;
-    const tScale = 0.88;
+    const tScale = 0.95;
     for (let b = 0; b < blades; b++) {
         const a0 = (2 * Math.PI * b) / blades;
         for (let s = 0; s < segs; s++) {
@@ -628,8 +628,8 @@ export function createCandySwirl(owner: BarrelBase) {
             const t1 = ((s + 1) / segs) * tScale;
             const tm = (t0 + t1) / 2;
             const a = a0 + twist * (tm / tScale);
-            const length = (t1 - t0) * R * 1.9;
-            const width = Math.max(0.10 * R, tm * R * (Math.PI / blades) * 0.95);
+            const length = (t1 - t0) * R * 2.6;
+            const width = Math.max(0.14 * R, tm * R * (Math.PI / blades) * 1.3);
             const tilt = Math.atan2(twist * (tm / tScale), 1);
             makeChild(2, length, width,
                 Math.cos(a) * tm * R, Math.sin(a) * tm * R,
