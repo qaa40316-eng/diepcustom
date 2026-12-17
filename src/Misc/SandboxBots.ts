@@ -152,6 +152,11 @@ export default class SandboxBots {
     private game: GameServer;
     private arena: any;
     private bots: BotSlot[] = [];
+    /** Per-tick shared snapshots so 19 bots don't each rescan every
+     * entity (bullet dodge / target scan / farm scan). */
+    private tickPlayers: TankBody[] = [];
+    private tickBullets: any[] = [];
+    private tickFarm: any[] = [];
     /**
      * Count requested from the panel, applied on the next arena tick:
      * spawning needs findSpawnLocation -> HashGrid.getFirstMatch, which
@@ -703,6 +708,22 @@ export default class SandboxBots {
         this.applyPendingCount();
         this.enforceTeams();
         this.healInBases();
+        if (this.bots.length) {
+            this.tickPlayers = this.arena.getAlivePlayers() as TankBody[];
+            this.tickBullets = [];
+            this.tickFarm = [];
+            const entities = this.game.entities.inner;
+            for (let i = 0; i <= this.game.entities.lastId; ++i) {
+                const e: any = entities[i];
+                if (!e || e.hash === 0) continue;
+                if (e instanceof Bullet) this.tickBullets.push(e);
+                else if (e.positionData && e.healthData
+                    && (e.entityTags & (EntityTags.isBoss | EntityTags.isShape))
+                    && !e.deletionAnimation && e.healthData.values.health > 0) {
+                    this.tickFarm.push(e);
+                }
+            }
+        }
         for (const bot of this.bots) this.tickBot(bot, tick);
         this.checkTagRound();
     }
@@ -1207,14 +1228,12 @@ export default class SandboxBots {
 
         // Bullet dodging: scan enemy projectiles every other tick,
         // evade perpendicular to any whose closest approach would hit.
-        if ((tick + bot.scanOffset) % 2 === 0) {
+        const dodgeEvery = this.bots.length > 12 ? 3 : 2;
+        if ((tick + bot.scanOffset) % dodgeEvery === 0) {
             bot.evadeX = 0; bot.evadeY = 0;
             const myTeam = tank.relationsData.values.team;
             const mySize = tank.physicsData.values.size;
-            const entities = this.game.entities.inner;
-            for (let i = 0; i <= this.game.entities.lastId; ++i) {
-                const e: any = entities[i];
-                if (!e || e.hash === 0 || !(e instanceof Bullet)) continue;
+            for (const e of this.tickBullets) {
                 if (e.relationsData.values.team === myTeam) continue;
                 if (e.relationsData.values.owner === tank) continue;
                 const dx = pos.x - e.positionData.values.x;
@@ -1245,7 +1264,7 @@ export default class SandboxBots {
 
         // Flee Arena Closer / godmode tanks: they are not valid targets,
         // but contact with an AC still kills, so keep clear of them.
-        for (const other of this.arena.getAlivePlayers() as TankBody[]) {
+        for (const other of this.tickPlayers) {
             if (other === tank || !Entity.exists(other) || other.deletionAnimation) continue;
             if (!other.arenaCloserForm && !other.isInvulnerable) continue;
             const dx = pos.x - other.positionData.values.x;
@@ -1308,7 +1327,7 @@ export default class SandboxBots {
         let best: TankBody | null = null;
         let bestScore = Infinity;
         if (!needsSquares) {
-            for (const other of this.arena.getAlivePlayers() as TankBody[]) {
+            for (const other of this.tickPlayers) {
                 if (!this.isValidTarget(bot, other)) continue;
                 const dx = other.positionData.values.x - pos.x;
                 const dy = other.positionData.values.y - pos.y;
@@ -1335,11 +1354,7 @@ export default class SandboxBots {
         // No player to fight: nearest boss, else nearest shape to farm.
         let bestBoss: any = null, bestBossDist = VIEW_RANGE;
         let bestShape: any = null, bestShapeDist = VIEW_RANGE;
-        const entities = this.game.entities.inner;
-        for (let i = 0; i <= this.game.entities.lastId; ++i) {
-            const entity: any = entities[i];
-            if (!entity || entity.hash === 0 || !entity.positionData || !entity.healthData) continue;
-            if (entity.deletionAnimation || entity.healthData.values.health <= 0) continue;
+        for (const entity of this.tickFarm) {
             const isBoss = !!(entity.entityTags & EntityTags.isBoss);
             const isShape = !!(entity.entityTags & EntityTags.isShape);
             if (!isBoss && !isShape) continue;
