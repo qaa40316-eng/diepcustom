@@ -418,6 +418,15 @@ export default class ArenaEntity extends Entity implements TeamGroupEntity {
             this.arenaData.leaderX = bosses[0].positionData.values.x;
             this.arenaData.leaderY = bosses[0].positionData.values.y;
             this.arenaData.flags |= ArenaFlags.showsLeaderArrow;
+            // Boss as scoreboard top entry (like Mothership mode):
+            // otherwise a viewer who is themselves #1 gets no leader
+            // arrow at all, and the arrow takes the top entry colour.
+            this.arenaData.values.scoreboardColors[0] = Color.TeamPurple;
+            this.arenaData.values.scoreboardNames[0] = bosses[0].nameData?.values?.name || "Boss";
+            this.arenaData.values.scoreboardTanks[0] = -1 as any;
+            this.arenaData.values.scoreboardScores[0] = bosses[0].healthData?.values?.health ?? 0;
+            this.arenaData.values.scoreboardSuffixes[0] = " HP";
+            if (this.arenaData.values.scoreboardAmount < 1) this.arenaData.scoreboardAmount = 1;
         }
         while (this.bossIndicatorTeams.length < bosses.length) {
             this.bossIndicatorTeams.push(new TeamEntity(this.game, Color.TeamPurple, "BOSS"));
