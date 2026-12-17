@@ -353,7 +353,11 @@ export default class TankBody extends LivingEntity implements BarrelBase {
                 if (this.physicsData.values.size > 0) this.scale(175 / this.physicsData.values.size);
                 this.styleData.color = Color.Neutral;
                 this.positionData.values.flags |= PositionFlags.canMoveThroughWalls;
-                this.physicsData.values.flags |= PhysicsFlags.canEscapeArena;
+                // No canEscapeArena for player AC form: the entity ran
+                // past the border while the view stayed clamped, so the
+                // body looked stuck on the edge with the real position
+                // outside (user report 2026-12-17). NPC Arena Closers
+                // keep the flag (they spawn outside).
                 this.setInvulnerability(true);
                 this.calculateStatData();
                 this.healthData.health = this.healthData.values.maxHealth; // 10000
