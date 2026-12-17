@@ -434,8 +434,12 @@ export default class ArenaEntity extends Entity implements TeamGroupEntity {
                 if (boss.relationsData && boss.relationsData.values.team !== team) {
                     boss.relationsData.values.team = team;
                 }
-                team.teamData.mothershipX = boss.positionData.values.x;
-                team.teamData.mothershipY = boss.positionData.values.y;
+                // Jitter by 2 units on alternate updates: the client
+                // arrow timed out after ~2s when the position stopped
+                // changing (stationary boss), so keep updates flowing.
+                const jitter = (tick >> 1) % 2 ? 2 : 0;
+                team.teamData.mothershipX = boss.positionData.values.x + jitter;
+                team.teamData.mothershipY = boss.positionData.values.y + jitter;
                 team.teamData.flags |= TeamFlags.hasMothership;
             } else if (team.teamData.values.flags & TeamFlags.hasMothership) {
                 team.teamData.flags &= ~TeamFlags.hasMothership;
