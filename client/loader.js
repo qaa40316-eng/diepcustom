@@ -457,6 +457,20 @@ setInterval(() => window.__pollSeasonalEffect(), 5000);
             // both under 1.4% of 1080=15.1; phone 390*.014=5.5).
             const minCandyR = Math.max(4, Math.min(
                 this.canvas?.width || 0, this.canvas?.height || 0) * 0.014);
+            // Boss projectiles/drones share XP-shape colours, so the
+            // gift palette recolours them (Defender auto-turret bullets
+            // turned green). Round gift-coloured fills are projectiles
+            // (XP shapes are polygons with ribbons): repaint original.
+            const projectileOriginal = { "#1b8a4b": "#fc7677", "#f5f5f5": "#f177dd",
+                "#d62828": "#ffe869", "#f2b705": "#768dfc" }[style];
+            if (projectileOriginal && (srcCircle || pts.length >= 9)) {
+                this.save();
+                this.fillStyle = projectileOriginal;
+                origFill.apply(this, a);
+                this.restore();
+                pendingRepaintStroke = { ctx: this, color: projectileOriginal };
+                return result;
+            }
             if (false && body && body.r * scale >= minCandyR && !noCandyFills.has(style) &&
                     !polygonShape && inGame()) {
                 dbg.bodyDetected++;
@@ -505,7 +519,14 @@ setInterval(() => window.__pollSeasonalEffect(), 5000);
                 let rMax = 0;
                 for (const [x, y] of pts)
                     rMax = Math.max(rMax, Math.hypot(x - cx, y - cy));
-                if (pts.length <= 4 && rMax > 70) {
+                if (pts.length === 4 && style === "#d62828" && rMax < 45) {
+                    this.save();
+                    this.fillStyle = "#ffe869";
+                    origFill.apply(this, a);
+                    this.restore();
+                    pendingRepaintStroke = { ctx: this, color: "#ffe869" };
+                    dbg.notBody++;
+                } else if (pts.length <= 4 && rMax > 70) {
                     // Boss-sized triangle/square (Guardian 135,
                     // Defender 150, Summoner 150) vs XP shapes (55):
                     // bosses stay original in Christmas mode. The
