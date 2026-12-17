@@ -551,13 +551,16 @@ setInterval(() => window.__pollSeasonalEffect(), 5000);
                     // shiny hexagons are green (index 7) and never match.
                     const isHexagon = n === 6 && isHexagonFill(style) &&
                         rMax * scale >= 20;
-                    if (isHexagon && style !== "#ffd6e7") {
+                    if (isHexagon) {
                         // Light pink, paler than crasher pink (user).
+                        // Always repaint + set border: when the palette
+                        // already gives light pink, the WASM border is
+                        // a pale shade that disappears (user report).
                         this.save();
                         this.fillStyle = "#ffd6e7";
                         origFill.apply(this, a);
                         this.restore();
-                        pendingRepaintStroke = { ctx: this, color: "#f4a7c3" };
+                        pendingRepaintStroke = { ctx: this, color: "#e75480" };
                     }
                     this.save();
                     // Rebuild clip from captured pts (fill(Path2D):
