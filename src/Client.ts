@@ -302,7 +302,7 @@ export default class Client {
                 // No AI
                 if (this.inputs.isPossessing && this.accessLevel !== config.AccessLevel.FullAccess) return;
                 
-                if ((flags & InputFlags.godmode) && !player.arenaCloserForm) {
+                if ((flags & InputFlags.godmode) && !(previousFlags & InputFlags.godmode) && !player.arenaCloserForm) {
                     if (this.accessLevel >= config.AccessLevel.BetaAccess) {
                         this.setHasCheated(true);
                         player.setTank(player.currentTank < 0 ? Tank.Basic : DevTank.Developer);
