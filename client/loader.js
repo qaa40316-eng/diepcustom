@@ -487,7 +487,25 @@ setInterval(() => window.__pollSeasonalEffect(), 5000);
                 let rMax = 0;
                 for (const [x, y] of pts)
                     rMax = Math.max(rMax, Math.hypot(x - cx, y - cy));
-                if (pts.length === 6 && style === "#1b8a4b") {
+                if (pts.length <= 4 && rMax > 70) {
+                    // Boss-sized triangle/square (Guardian 135,
+                    // Defender 150, Summoner 150) vs XP shapes (55):
+                    // bosses stay original in Christmas mode. The
+                    // gift palette already recoloured them (Guardian
+                    // crasher-pink -> white, Defender triangle ->
+                    // green, Summoner square -> red), so repaint the
+                    // original colour and skip the ribbon.
+                    const original = style === "#f5f5f5" ? "#f177dd"
+                        : style === "#1b8a4b" ? "#fc7677"
+                        : style === "#d62828" ? "#ffe869" : null;
+                    if (original) {
+                        this.save();
+                        this.fillStyle = original;
+                        origFill.apply(this, a);
+                        this.restore();
+                    }
+                    dbg.notBody++;
+                } else if (pts.length === 6 && style === "#1b8a4b") {
                     // Defender trap: traps carry StyleFlags.isStar, so
                     // the client draws a 6-point star (alternating
                     // radii), never a plain triangle -- a green 6-gon
