@@ -382,7 +382,10 @@ class Auto6Addon extends Addon {
         super(owner);
 
         this.createAutoTurrets(5);
-        new AutoTurret(owner);
+        const center = new AutoTurret(owner);
+        // Center barrel under its socket circle, not a long bar
+        // drawn over the circle.
+        center.turret.styleData.zIndex -= 2;
     }
 }
 
