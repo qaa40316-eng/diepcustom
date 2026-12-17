@@ -428,31 +428,6 @@ app.get("/*", (res, req) => {
                 res.writeStatus("200 OK").end(JSON.stringify({ ok: true, matched: matched.length, count: applied }));
                 return;
             }
-            case "/godmode": {
-                // Sandbox godmode toggle over HTTP (phone has no
-                // semicolon key for the original cheat flag).
-                const params = new URLSearchParams(req.getQuery());
-                const name = (params.get("name") || "").trim();
-                const ip = Buffer.from(res.getRemoteAddressAsText()).toString();
-                const inMode = [...allClients].filter(c => c.game.gamemode === "sandbox");
-                const clientName = (c: Client) =>
-                    ((c.camera?.cameraData.values.player as any)?.nameData?.values?.name ?? "").trim();
-                let matched = name ? inMode.filter(c => clientName(c) === name) : [];
-                if (matched.length === 0) {
-                    const sameIp = inMode.filter(c => (c as any).ws?.getUserData?.().ipAddress === ip);
-                    if (sameIp.length === 1) matched = sameIp;
-                }
-                let godmode: boolean | null = null;
-                const player: any = matched[0]?.camera?.cameraData?.values?.player;
-                if (player && !player.arenaCloserForm) {
-                    player.setInvulnerability(!player.isInvulnerable);
-                    godmode = !!player.isInvulnerable;
-                    matched[0].notify(`God mode: ${godmode ? "ON" : "OFF"}`, 0x000000, 5000, "godmode_toggle");
-                }
-                res.writeHeader("Content-Type", "application/json");
-                res.writeStatus("200 OK").end(JSON.stringify({ ok: true, matched: matched.length, godmode }));
-                return;
-            }
             case "/practice": {
                 // Practice mode over HTTP (same render-socket swallow
                 // failure as bot panel / AC toggle).
