@@ -530,8 +530,7 @@ setInterval(() => window.__pollSeasonalEffect(), 5000);
                 pendingRepaintStroke = { ctx: this, color: "#fc7677", gift: style };
                 dbg.notBody++;
             } else if ((!body || polygonShape) && pts.length >= 3 && pts.length <= 8 &&
-                    (giftFills.has(style) || style === "#8aff69" ||
-                     (pts.length === 6 && isHexagonFill(style)))) {
+                    (giftFills.has(style) || (pts.length === 6 && isHexagonFill(style)))) {
                 // Gift ribbon: cross rotated with the shape. Orientation
                 // comes from the FIRST vertex (centroid -> pts[0]), never
                 // from picking an edge: a regular polygon's edges are
@@ -592,7 +591,7 @@ setInterval(() => window.__pollSeasonalEffect(), 5000);
                 } else if (rMax * scale >= 8 &&
                         // Pink/cyan 6-gons only count as hexagons when
                         // large; small ones keep their own colours.
-                        (giftFills.has(style) || style === "#8aff69" || rMax * scale >= 20)) {
+                        (giftFills.has(style) || rMax * scale >= 20)) {
                     const n = pts.length;
                     const ribbonAngle = Math.atan2(pts[0][1] - cy, pts[0][0] - cx)
                         + Math.PI / 2 + Math.PI / n;
