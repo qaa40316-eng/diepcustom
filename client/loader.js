@@ -611,6 +611,12 @@ setInterval(() => window.__pollSeasonalEffect(), 5000);
                         this.fillStyle = "#ffd6e7";
                         origFill.apply(this, a);
                         this.restore();
+                        // Draw border ourselves too: WASM may stroke
+                        // before fill, so pending repaint alone missed.
+                        this.save();
+                        this.strokeStyle = "#d6336c";
+                        origStroke.apply(this, a);
+                        this.restore();
                         pendingRepaintStroke = { ctx: this, color: "#e75480", gift: style };
                     }
                     this.save();
