@@ -1085,10 +1085,17 @@ export default class SandboxBots {
             const isDroneTank = ["drone", "necro", "minion"].includes(archetype.build);
             // Drone tanks aim past the target so drones surround it
             // instead of stacking on the near side.
-            const overshoot = isDroneTank && bot.target ? 190 : 0;
+            // Summoner control cycle: attack past the target (left),
+            // repel to spread drones/minions out (right), then attack
+            // from a flank so they converge from two sides.
+            const dronePhase = isDroneTank && bot.target
+                ? (tick + bot.scanOffset * 17) % 150 : 0;
+            const overshoot = isDroneTank && bot.target && dronePhase < 90 ? 190 : 0;
+            const flank = isDroneTank && bot.target && dronePhase >= 115
+                ? 260 * bot.strafeDir : 0;
             bot.inputs.mouse.set({
-                x: tp.x + (target.velocity?.x ?? 0) * flightTicks + ux * overshoot,
-                y: tp.y + (target.velocity?.y ?? 0) * flightTicks + uy * overshoot,
+                x: tp.x + (target.velocity?.x ?? 0) * flightTicks + ux * overshoot - uy * flank,
+                y: tp.y + (target.velocity?.y ?? 0) * flightTicks + uy * overshoot + ux * flank,
             });
 
             const fireRange = bot.target
@@ -1102,9 +1109,11 @@ export default class SandboxBots {
                     bot.inputs.flags |= InputFlags.rightclick;
                 } else if (tank.definition.name === "Firework" && tick % 50 < 2) {
                     bot.inputs.flags |= InputFlags.rightclick;
-                } else if (isDroneTank && bot.target && dist < 340) {
-                    // Repel: drones orbit out to push a close enemy back
-                    // instead of being rammed through.
+                } else if (isDroneTank && bot.target
+                        && (dist < 340 || (dronePhase >= 90 && dronePhase < 115))) {
+                    // Repel: spread drones/minions, or push a close
+                    // enemy back instead of being rammed through.
+                    bot.inputs.flags &= ~InputFlags.leftclick;
                     bot.inputs.flags |= InputFlags.rightclick;
                 }
             }
