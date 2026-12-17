@@ -39,13 +39,24 @@ window.__setSeasonalEffect = value => {
     try { if (typeof Module !== "undefined" && Module.loadColors) Module.loadColors(); } catch { /* not ready */ }
     // Candy skin is server child entities sent only to Christmas
     // viewers; tell the server this client's setting.
+    window.__sendSeasonalEffect();
+};
+// Send seasonal setting and keep resending until the server acks it
+// in the render stream (seasonalChristmas field). One-shot sends on
+// socket open raced the server pairing bind and were dropped.
+window.__seasonalServerAck = null;
+window.__sendSeasonalEffect = () => {
     try {
         const rs = window.__renderStateSocket;
         if (rs && rs.readyState === 1)
             rs.send(JSON.stringify({ type: "setSeasonalEffect",
                 christmas: window.__seasonalEffect === "christmas" }));
-    } catch { /* socket not paired yet; sent on open below */ }
+    } catch { /* retry timer below */ }
 };
+setInterval(() => {
+    const want = window.__seasonalEffect === "christmas";
+    if (window.__seasonalServerAck !== want) window.__sendSeasonalEffect();
+}, 1000);
 // API base must ignore query/hash: config.js builds API_URL from
 // location.href, so any ?debugChristmas=1 turned fetches into
 // "/?debugChristmas=1api/servers" and the client stuck on Loading.
@@ -138,7 +149,7 @@ const API_BASE = (() => {
                 .slice(0, 8).map(([s, c]) => `draw ${s} x${c} ${dbg.drawExamples[s] || ""}`).join("\n");
             const skips = Object.entries(dbg.spriteSkip)
                 .map(([s, c]) => `${s}=${c}`).join(" ");
-            el.textContent = `christmas=${window.__seasonalEffect} fills=${dbg.fills} ` +
+            el.textContent = `christmas=${window.__seasonalEffect} serverAck=${window.__seasonalServerAck} fills=${dbg.fills} ` +
                 `candy=${dbg.candy}(stroke ${dbg.candyStroke}/flush ${dbg.candyFlush}) ` +
                 `variants W/WR/WG=${dbg.candyVariants.join("/")} ribbon=${dbg.ribbon}\n` +
                 `alphaSkip=${dbg.alphaSkip} path2d=${dbg.path2d} small=${dbg.smallRadius} notBody=${dbg.notBody}\n` +
@@ -2753,6 +2764,8 @@ class ASMConsts {
                 try {
                     const data = JSON.parse(e.data);
                     window.__arenaCloserForm = !!data.arenaCloser;
+                    if (typeof data.seasonalChristmas === "boolean")
+                        window.__seasonalServerAck = data.seasonalChristmas;
                     if (typeof data.botCount === "number") window.__botCount = data.botCount;
                     if (typeof data.practiceMode === "string") window.__practiceMode = data.practiceMode;
                     if (typeof data.angle === "number") window.__arenaCloserAngle = data.angle;

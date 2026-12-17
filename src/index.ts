@@ -61,6 +61,8 @@ interface RenderPairing {
     seq: number;
     lastSentAt: number;
     lastScoreSig: string;
+    /** Seasonal setting received before pairing completed (see message handler). */
+    pendingSeasonalChristmas: boolean | null;
 }
 const renderPairings = new Map<string, RenderPairing>();
 const renderPairingByClient = new Map<Client, RenderPairing>();
@@ -128,6 +130,9 @@ function startRenderStream(pairing: RenderPairing) {
                 vx: body.velocity?.x ?? 0,
                 vy: body.velocity?.y ?? 0,
                 arenaCloser: !!body.arenaCloserForm,
+                // Server ack of the seasonal setting: client resends
+                // setSeasonalEffect until this matches its local value.
+                seasonalChristmas: !!(pairing.client as any)?.seasonalChristmas,
                 // Above own tank shows scoreData; camera score is the HUD.
                 // They normally agree, but prefer scoreData for matching.
                 score: typeof body.scoreData?.values?.score === "number"
@@ -154,6 +159,12 @@ function cleanupRenderPairing(token: string | null, pairing: RenderPairing) {
     pairing.expiry = null;
 }
 
+function applyPendingSeasonal(pairing: RenderPairing) {
+    if (pairing.client && pairing.pendingSeasonalChristmas !== null) {
+        pairing.client.setSeasonalEffect(pairing.pendingSeasonalChristmas);
+        pairing.pendingSeasonalChristmas = null;
+    }
+}
 app.ws("/render-state", {
     upgrade: (res: any, req: any, context: any) => { res.upgrade({ token: new URLSearchParams(req.getQuery()).get("token") || "" }, req.getHeader('sec-websocket-key'), req.getHeader('sec-websocket-protocol'), req.getHeader('sec-websocket-extensions'), context); },
     open: (ws: any) => {
@@ -177,6 +188,7 @@ app.ws("/render-state", {
             if (unpaired.length === 1) {
                 pairing.client = unpaired[0];
                 renderPairingByClient.set(unpaired[0], pairing);
+                applyPendingSeasonal(pairing);
             }
         }
         if (pairing.client) {
@@ -185,6 +197,7 @@ app.ws("/render-state", {
             renderPairings.delete(token);
             if (pairing.expiry) clearTimeout(pairing.expiry);
             pairing.expiry = null;
+            applyPendingSeasonal(pairing);
             startRenderStream(pairing);
         }
         // Otherwise wait for the game WebSocket to bind; the 30s expiry
@@ -203,8 +216,18 @@ app.ws("/render-state", {
                 && typeof data.count === "number") pairing.client.setSandboxBotCount(data.count);
             // Sandbox practice mode menu (server validates + ignores
             // it outside Sandbox).
-            if (pairing?.consumed && pairing.client && data?.type === "setSeasonalEffect"
-                && typeof data.christmas === "boolean") pairing.client.setSeasonalEffect(data.christmas);
+            // Seasonal setting: the client sends this on render-socket
+            // open, which can race the game socket bind -- pairing may
+            // not be consumed/client-bound yet. The old handler required
+            // consumed+client and silently DROPPED it, so the server
+            // kept seasonalChristmas=false and Camera never sent candy
+            // discs (shapes are client-side, so they still worked).
+            // Queue it on the pairing and apply on bind instead.
+            if (pairing && data?.type === "setSeasonalEffect"
+                && typeof data.christmas === "boolean") {
+                if (pairing.client) pairing.client.setSeasonalEffect(data.christmas);
+                else pairing.pendingSeasonalChristmas = data.christmas;
+            }
             if (pairing?.consumed && pairing.client && data?.type === "setPracticeMode"
                 && typeof data.mode === "string") pairing.client.setSandboxPracticeMode(data.mode);
         } catch (e) { util.log("render-state message error: " + (e as Error)?.stack); }
@@ -225,7 +248,7 @@ app.ws("/render-state", {
 app.get("/render-token", (res: any, req: any) => {
     res.onAborted(()=>{});
     const token = randomBytes(32).toString("hex");
-    const pairing: RenderPairing = { client: null, renderWs: null, timer: null, expiry: null, consumed: false, seq: 0, lastSentAt: 0, lastScoreSig: "" };
+    const pairing: RenderPairing = { client: null, renderWs: null, timer: null, expiry: null, consumed: false, seq: 0, lastSentAt: 0, lastScoreSig: "", pendingSeasonalChristmas: null };
     pairing.expiry = setTimeout(() => {
         try { pairing.renderWs?.close(); } catch { /* already closed */ }
         cleanupRenderPairing(token, pairing);
@@ -273,6 +296,7 @@ app.ws("/*", {
                 renderPairings.delete(renderToken);
                 if (pairing.expiry) clearTimeout(pairing.expiry);
                 pairing.expiry = null;
+                applyPendingSeasonal(pairing);
                 startRenderStream(pairing);
             }
         }

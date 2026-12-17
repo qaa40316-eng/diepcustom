@@ -560,7 +560,7 @@ export const AddonById: Record<addonId, typeof Addon | null> = {
  * natively. Each disc is christmasOnly -- Camera only sends them to
  * viewers whose seasonal setting is Christmas, so the per-client
  * scope of the setting is preserved and other players see nothing.
- * Cost: 14 non-physical children per tank/boss (no collisions),
+ * Cost: 18 non-physical children per tank/boss (no collisions),
  * packets only to Christmas viewers.
  * Variants (user spec, random per tank): white only, white+red,
  * white+green. White uses Color.Box (light grey, closest palette
@@ -573,7 +573,7 @@ export function createCandySwirl(owner: BarrelBase) {
         : variant === 1 ? [Color.Box, Color.TeamRed]
         : [Color.Box, Color.TeamGreen];
     const R = owner.physicsData.values.size;
-    const discs = 14;
+    const discs = 18;
     for (let i = 0; i < discs; i++) {
         const t = 0.08 + 0.72 * (i / (discs - 1));
         const angle = t * Math.PI * 4.5;
@@ -583,8 +583,8 @@ export function createCandySwirl(owner: BarrelBase) {
         disc.relationsData.values.team = owner.relationsData.values.team;
         disc.christmasOnly = true;
         disc.physicsData.values.sides = 1;
-        disc.physicsData.values.size = R * 0.15;
-        disc.physicsData.values.width = R * 0.15;
+        disc.physicsData.values.size = R * 0.2;
+        disc.physicsData.values.width = R * 0.2;
         disc.positionData.values.x = Math.cos(angle) * t * R;
         disc.positionData.values.y = Math.sin(angle) * t * R;
         disc.styleData.values.color = colors[Math.floor(i / 2) % colors.length];
