@@ -428,6 +428,22 @@ app.get("/*", (res, req) => {
                 res.writeStatus("200 OK").end(JSON.stringify({ ok: true, matched: matched.length, count: applied }));
                 return;
             }
+            case "/sandbox-state": {
+                // Authoritative panel state for HTTP polling: the
+                // render-state stream that used to sync bot count /
+                // practice mode is unreliable (pairing), so panels
+                // showed stale values.
+                const client = [...allClients].find(c => c.game.gamemode === "sandbox");
+                const arena: any = client?.game?.arena;
+                res.writeHeader("Content-Type", "application/json");
+                res.writeStatus("200 OK").end(JSON.stringify({
+                    ok: true,
+                    botCount: typeof arena?.getBotCount === "function" ? arena.getBotCount() : null,
+                    practiceMode: typeof arena?.getDisplayPracticeMode === "function"
+                        ? arena.getDisplayPracticeMode() : null,
+                }));
+                return;
+            }
             case "/practice": {
                 // Practice mode over HTTP (same render-socket swallow
                 // failure as bot panel / AC toggle).
@@ -443,9 +459,10 @@ app.get("/*", (res, req) => {
                     const sameIp = inMode.filter(c => (c as any).ws?.getUserData?.().ipAddress === ip);
                     if (sameIp.length === 1) matched = sameIp;
                 }
-                if (matched.length && mode) (matched[0] as any).setSandboxPracticeMode(mode);
+                let appliedMode = mode;
+                if (matched.length && mode) appliedMode = (matched[0] as any).setSandboxPracticeMode(mode) ?? mode;
                 res.writeHeader("Content-Type", "application/json");
-                res.writeStatus("200 OK").end(JSON.stringify({ ok: true, matched: matched.length, mode }));
+                res.writeStatus("200 OK").end(JSON.stringify({ ok: true, matched: matched.length, mode: appliedMode }));
                 return;
             }
             case "/set-score": {
@@ -489,7 +506,7 @@ app.get("/*", (res, req) => {
                 }
                 for (const c of matched) c.toggleArenaCloser();
                 res.writeHeader("Content-Type", "application/json");
-                res.writeStatus("200 OK").end(JSON.stringify({ ok: true, matched: matched.length, mode }));
+                res.writeStatus("200 OK").end(JSON.stringify({ ok: true, matched: matched.length, mode: appliedMode }));
                 return;
             }
         }

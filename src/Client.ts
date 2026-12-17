@@ -153,6 +153,7 @@ export default class Client {
         if (typeof arena.setBotCount !== "function") return;
         const applied = arena.setBotCount(count);
         this.notify(`AI 機器人數量：${applied}`, 0x000000, 3000, "sandbox_bots");
+        return applied;
     }
 
     /** Sandbox only: set practice mode via render-state panel. */
@@ -165,6 +166,7 @@ export default class Client {
         const label = applied === "none" ? "無" : applied === "2teams" ? "2 Teams"
             : applied === "4teams" ? "4 Teams" : "Tag";
         this.notify(`練習模式：${label}`, 0x000000, 3000, "sandbox_practice");
+        return applied;
     }
 
     /** Sends data to client. */

@@ -259,8 +259,12 @@ window.setupInput = () => {
         // Always HTTP: render socket can be OPEN but unpaired and
         // swallow the message (bots never spawned).
         const name = encodeURIComponent((window.__ownName || localStorage.getItem("name") || "").trim());
-        fetch(`/api/bots?name=${name}&count=${next}`, { cache: "no-store" }).catch(() => {});
         window.__botCount = next;
+        window.__panelSyncHoldUntil = Date.now() + 2500;
+        fetch(`/api/bots?name=${name}&count=${next}`, { cache: "no-store" })
+            .then(r => r.json())
+            .then(d => { if (typeof d.count === "number") window.__botCount = d.count; })
+            .catch(() => {});
     };
     // Keep panel mouse/touch out of the canvas fire/aim handlers, but do
     // not preventDefault: the slider needs native drag behaviour.
@@ -329,7 +333,11 @@ window.setupInput = () => {
             window.__practiceMode = mode; // optimistic; server confirms
             syncPracticeButtons();
             const name = encodeURIComponent((window.__ownName || localStorage.getItem("name") || "").trim());
-            fetch(`/api/practice?name=${name}&mode=${encodeURIComponent(mode)}`, { cache: "no-store" }).catch(() => {});
+            window.__panelSyncHoldUntil = Date.now() + 2500;
+            fetch(`/api/practice?name=${name}&mode=${encodeURIComponent(mode)}`, { cache: "no-store" })
+                .then(r => r.json())
+                .then(d => { if (typeof d.mode === "string") { window.__practiceMode = d.mode; syncPracticeButtons(); } })
+                .catch(() => {});
             btn.blur();
         };
     }
@@ -351,6 +359,16 @@ window.setupInput = () => {
         botMenu.style.display = inSandbox ? "flex" : "none";
         if (!inSandbox) closeBotMenus();
         if (inSandbox) syncPracticeButtons();
+        if (inSandbox && Date.now() > (window.__panelSyncHoldUntil || 0)
+                && Date.now() - (window.__panelSyncAt || 0) > 1000) {
+            window.__panelSyncAt = Date.now();
+            fetch("/api/sandbox-state", { cache: "no-store" })
+                .then(r => r.json())
+                .then(d => {
+                    if (typeof d.botCount === "number") window.__botCount = d.botCount;
+                    if (typeof d.practiceMode === "string") window.__practiceMode = d.practiceMode;
+                }).catch(() => {});
+        }
         if (inSandbox && typeof window.__botCount === "number" && !botSliderDragging) {
             botMenuCount.textContent = String(window.__botCount);
             botMenuSlider.value = String(window.__botCount);
