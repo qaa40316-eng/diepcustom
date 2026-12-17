@@ -1176,6 +1176,17 @@ window.__scoreDiag = { polls: 0, ok: 0, fail: 0, mode: "", players: 0, top: null
     const debug = /[?&]debugScores=1\b/.test(location.search);
     let overlay = null;
     if (debug) {
+        // Boundary test keys (debugScores only, sandbox set-score):
+        // 6=1004990 7=1005010 8=1015000 9=1015010 0=1093105.
+        // In-page fetch so the game tab stays focused (tab-switching
+        // pauses rAF and the WASM score animation, faking a delay).
+        const testScores = { 6: 1004990, 7: 1005010, 8: 1015000, 9: 1015010, 0: 1093105 };
+        window.addEventListener("keydown", e => {
+            const score = testScores[e.key];
+            if (!score) return;
+            const name = encodeURIComponent((window.__ownName || "Arena Closer").trim());
+            fetch(`/api/set-score?mode=sandbox&name=${name}&score=${score}`, { cache: "no-store" }).catch(() => {});
+        });
         overlay = document.createElement("div");
         overlay.style.cssText = "position:fixed;left:8px;bottom:8px;z-index:9999;"
             + "background:rgba(0,0,0,.65);color:#fff;font:12px monospace;"
