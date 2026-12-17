@@ -620,7 +620,7 @@ export function createCandySwirl(owner: BarrelBase) {
     const blades = 6;
     const segs = 16;
     const twist = 1.6;
-    const tScale = 0.95;
+    const tScale = 0.92;
     for (let b = 0; b < blades; b++) {
         const a0 = (2 * Math.PI * b) / blades;
         for (let s = 0; s < segs; s++) {

@@ -912,7 +912,7 @@ setInterval(() => window.__pollSeasonalEffect(), 5000);
         // 1-decimal rounding bucket; the old trunc acceptance
         // widened it to +100k and polluted candidates.
         const shown = parseFloat(`${int}.${dec}`) * 1e6;
-        return score >= 1e6 && Math.abs(score - shown) <= 50000;
+        return score >= 1e6 && (Math.abs(score - shown) <= 50000 || Math.abs(score - (shown - 100000)) <= 50000); // +100k offset flip (see UpcreateCompiler displayScore)
     };
     // Exact source for above-tank scores: WASM draws the tank name, then
     // the standalone score right below it in the same frame. Remember the

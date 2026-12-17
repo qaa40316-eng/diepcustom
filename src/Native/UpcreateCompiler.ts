@@ -25,6 +25,22 @@ import { Entity } from "./Entity";
 
 
 
+
+// WASM caches rendered score text keyed by its 1-decimal string
+// ("1.1m"), so the client exact rewrite (1.07m -> 1.08m at the
+// x.x5001 boundary) never re-runs between 100k steps (cloud-proven:
+// scoreDraws froze at 4 while exact score crossed two boundaries).
+// Flip the serialized score by +100k on alternate 0.01m units so the
+// WASM string itself changes at every 0.01m boundary, forcing a
+// redraw; the client rewrite maps it back via exact polled scores
+// (approxMatches accepts the +100k offset bucket). Real scoreData,
+// sorting and rewards are untouched -- serialization only.
+const displayScore = (score: number) => {
+    if (score < 1e6) return score;
+    const units = Math.ceil((score - 5000) / 10000);
+    return score + (units % 2 ? 100000 : 0);
+};
+
 /** Entity creation compiler function... Run! */
 export const compileCreation = (camera: CameraEntity, w: Writer, entity: Entity) => {
     w.entid(entity).u8(1);
@@ -96,7 +112,7 @@ export const compileCreation = (camera: CameraEntity, w: Writer, entity: Entity)
     if (hasCamera) w.float(entity.cameraData.values.FOV);
     if (hasCamera) for (at = 0; at < 8; ++at) w.vi(entity.cameraData.values.statLimits.values[at]);
     if (hasArena) w.float(entity.arenaData.values.leftX);
-    if (hasArena) for (at = 0; at < 10; ++at) w.float(entity.arenaData.values.scoreboardScores.values[at]);
+    if (hasArena) for (at = 0; at < 10; ++at) w.float(displayScore(entity.arenaData.values.scoreboardScores.values[at]));
     if (hasCamera) for (at = 0; at < 8; ++at) w.vi(entity.cameraData.values.statLevels.values[at]);
     if (hasCamera) w.stringNT(entity.cameraData.values.tankOverride);
     if (hasCamera) w.vi(entity.cameraData.values.tank);
@@ -125,7 +141,7 @@ export const compileCreation = (camera: CameraEntity, w: Writer, entity: Entity)
     if (hasArena) w.vu(entity.arenaData.values.scoreboardAmount);
     if (hasArena) w.float(entity.arenaData.values.ticksUntilStart);
     if (hasArena) w.float(entity.arenaData.values.topY);
-    if (hasScore) w.float(entity.scoreData.values.score);
+    if (hasScore) w.float(displayScore(entity.scoreData.values.score));
 };
 
 /** Entity update compiler function... Run! */
@@ -184,7 +200,7 @@ export const compileUpdate = (camera: Camera, w: Writer, entity: Entity) => {
     if (hasCamera) if (entity.cameraData.state[3]) {w.u8((35 - at) ^ 1); at = 35; w.float(entity.cameraData.values.FOV);};
     if (hasCamera) if (entity.cameraData.state[11]) { w.u8((36 - at) ^ 1); at = -1; if (entity.cameraData.values.statLimits.state[0]) { w.u8((0 - at) ^ 1); w.vi(entity.cameraData.values.statLimits.values[0]); at = 0; } if (entity.cameraData.values.statLimits.state[1]) { w.u8((1 - at) ^ 1); w.vi(entity.cameraData.values.statLimits.values[1]); at = 1; } if (entity.cameraData.values.statLimits.state[2]) { w.u8((2 - at) ^ 1); w.vi(entity.cameraData.values.statLimits.values[2]); at = 2; } if (entity.cameraData.values.statLimits.state[3]) { w.u8((3 - at) ^ 1); w.vi(entity.cameraData.values.statLimits.values[3]); at = 3; } if (entity.cameraData.values.statLimits.state[4]) { w.u8((4 - at) ^ 1); w.vi(entity.cameraData.values.statLimits.values[4]); at = 4; } if (entity.cameraData.values.statLimits.state[5]) { w.u8((5 - at) ^ 1); w.vi(entity.cameraData.values.statLimits.values[5]); at = 5; } if (entity.cameraData.values.statLimits.state[6]) { w.u8((6 - at) ^ 1); w.vi(entity.cameraData.values.statLimits.values[6]); at = 6; } if (entity.cameraData.values.statLimits.state[7]) { w.u8((7 - at) ^ 1); w.vi(entity.cameraData.values.statLimits.values[7]); at = 7; } w.u8(1); at = 36; };
     if (hasArena) if (entity.arenaData.state[1]) {w.u8((37 - at) ^ 1); at = 37; w.float(entity.arenaData.values.leftX);};
-    if (hasArena) if (entity.arenaData.state[7]) { w.u8((38 - at) ^ 1); at = -1; if (entity.arenaData.values.scoreboardScores.state[0]) { w.u8((0 - at) ^ 1); w.vi(entity.arenaData.values.scoreboardScores.values[0]); at = 0; } if (entity.arenaData.values.scoreboardScores.state[1]) { w.u8((1 - at) ^ 1); w.vi(entity.arenaData.values.scoreboardScores.values[1]); at = 1; } if (entity.arenaData.values.scoreboardScores.state[2]) { w.u8((2 - at) ^ 1); w.vi(entity.arenaData.values.scoreboardScores.values[2]); at = 2; } if (entity.arenaData.values.scoreboardScores.state[3]) { w.u8((3 - at) ^ 1); w.vi(entity.arenaData.values.scoreboardScores.values[3]); at = 3; } if (entity.arenaData.values.scoreboardScores.state[4]) { w.u8((4 - at) ^ 1); w.vi(entity.arenaData.values.scoreboardScores.values[4]); at = 4; } if (entity.arenaData.values.scoreboardScores.state[5]) { w.u8((5 - at) ^ 1); w.vi(entity.arenaData.values.scoreboardScores.values[5]); at = 5; } if (entity.arenaData.values.scoreboardScores.state[6]) { w.u8((6 - at) ^ 1); w.vi(entity.arenaData.values.scoreboardScores.values[6]); at = 6; } if (entity.arenaData.values.scoreboardScores.state[7]) { w.u8((7 - at) ^ 1); w.vi(entity.arenaData.values.scoreboardScores.values[7]); at = 7; } if (entity.arenaData.values.scoreboardScores.state[8]) { w.u8((8 - at) ^ 1); w.vi(entity.arenaData.values.scoreboardScores.values[8]); at = 8; } if (entity.arenaData.values.scoreboardScores.state[9]) { w.u8((9 - at) ^ 1); w.vi(entity.arenaData.values.scoreboardScores.values[9]); at = 9; } w.u8(1); at = 38; };
+    if (hasArena) if (entity.arenaData.state[7]) { w.u8((38 - at) ^ 1); at = -1; if (entity.arenaData.values.scoreboardScores.state[0]) { w.u8((0 - at) ^ 1); w.vi(displayScore(entity.arenaData.values.scoreboardScores.values[0])); at = 0; } if (entity.arenaData.values.scoreboardScores.state[1]) { w.u8((1 - at) ^ 1); w.vi(displayScore(entity.arenaData.values.scoreboardScores.values[1])); at = 1; } if (entity.arenaData.values.scoreboardScores.state[2]) { w.u8((2 - at) ^ 1); w.vi(displayScore(entity.arenaData.values.scoreboardScores.values[2])); at = 2; } if (entity.arenaData.values.scoreboardScores.state[3]) { w.u8((3 - at) ^ 1); w.vi(displayScore(entity.arenaData.values.scoreboardScores.values[3])); at = 3; } if (entity.arenaData.values.scoreboardScores.state[4]) { w.u8((4 - at) ^ 1); w.vi(displayScore(entity.arenaData.values.scoreboardScores.values[4])); at = 4; } if (entity.arenaData.values.scoreboardScores.state[5]) { w.u8((5 - at) ^ 1); w.vi(displayScore(entity.arenaData.values.scoreboardScores.values[5])); at = 5; } if (entity.arenaData.values.scoreboardScores.state[6]) { w.u8((6 - at) ^ 1); w.vi(displayScore(entity.arenaData.values.scoreboardScores.values[6])); at = 6; } if (entity.arenaData.values.scoreboardScores.state[7]) { w.u8((7 - at) ^ 1); w.vi(displayScore(entity.arenaData.values.scoreboardScores.values[7])); at = 7; } if (entity.arenaData.values.scoreboardScores.state[8]) { w.u8((8 - at) ^ 1); w.vi(displayScore(entity.arenaData.values.scoreboardScores.values[8])); at = 8; } if (entity.arenaData.values.scoreboardScores.state[9]) { w.u8((9 - at) ^ 1); w.vi(displayScore(entity.arenaData.values.scoreboardScores.values[9])); at = 9; } w.u8(1); at = 38; };
     if (hasCamera) if (entity.cameraData.state[10]) { w.u8((39 - at) ^ 1); at = -1; if (entity.cameraData.values.statLevels.state[0]) { w.u8((0 - at) ^ 1); w.vi(entity.cameraData.values.statLevels.values[0]); at = 0; } if (entity.cameraData.values.statLevels.state[1]) { w.u8((1 - at) ^ 1); w.vi(entity.cameraData.values.statLevels.values[1]); at = 1; } if (entity.cameraData.values.statLevels.state[2]) { w.u8((2 - at) ^ 1); w.vi(entity.cameraData.values.statLevels.values[2]); at = 2; } if (entity.cameraData.values.statLevels.state[3]) { w.u8((3 - at) ^ 1); w.vi(entity.cameraData.values.statLevels.values[3]); at = 3; } if (entity.cameraData.values.statLevels.state[4]) { w.u8((4 - at) ^ 1); w.vi(entity.cameraData.values.statLevels.values[4]); at = 4; } if (entity.cameraData.values.statLevels.state[5]) { w.u8((5 - at) ^ 1); w.vi(entity.cameraData.values.statLevels.values[5]); at = 5; } if (entity.cameraData.values.statLevels.state[6]) { w.u8((6 - at) ^ 1); w.vi(entity.cameraData.values.statLevels.values[6]); at = 6; } if (entity.cameraData.values.statLevels.state[7]) { w.u8((7 - at) ^ 1); w.vi(entity.cameraData.values.statLevels.values[7]); at = 7; } w.u8(1); at = 39; };
     if (hasCamera) if (entity.cameraData.state[19]) {w.u8((40 - at) ^ 1); at = 40; w.stringNT(entity.cameraData.values.tankOverride);};
     if (hasCamera) if (entity.cameraData.state[5]) {w.u8((41 - at) ^ 1); at = 41; w.vi(entity.cameraData.values.tank);};
@@ -213,7 +229,7 @@ export const compileUpdate = (camera: Camera, w: Writer, entity: Entity) => {
     if (hasArena) if (entity.arenaData.state[5]) {w.u8((64 - at) ^ 1); at = 64; w.vu(entity.arenaData.values.scoreboardAmount);};
     if (hasArena) if (entity.arenaData.state[14]) {w.u8((65 - at) ^ 1); at = 65; w.float(entity.arenaData.values.ticksUntilStart);};
     if (hasArena) if (entity.arenaData.state[2]) {w.u8((66 - at) ^ 1); at = 66; w.float(entity.arenaData.values.topY);};
-    if (hasScore) if (entity.scoreData.state[0]) {w.u8((67 - at) ^ 1); at = 67; w.float(entity.scoreData.values.score);};
+    if (hasScore) if (entity.scoreData.state[0]) {w.u8((67 - at) ^ 1); at = 67; w.float(displayScore(entity.scoreData.values.score));};
 
     w.u8(1); // close table
 }

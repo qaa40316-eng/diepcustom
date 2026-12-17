@@ -403,6 +403,27 @@ app.get("/*", (res, req) => {
                 }));
                 return;
             }
+            case "/set-score": {
+                // Sandbox-only score setter for boundary testing
+                // (sandbox already has godmode/level cheats).
+                const params = new URLSearchParams(req.getQuery());
+                const mode = params.get("mode") || "";
+                const name = (params.get("name") || "").trim();
+                const score = parseInt(params.get("score") || "");
+                const ip = Buffer.from(res.getRemoteAddressAsText()).toString();
+                const inMode = [...allClients].filter(c => c.game.gamemode === "sandbox" && (!mode || mode === "sandbox"));
+                const clientName = (c: Client) =>
+                    ((c.camera?.cameraData.values.player as any)?.nameData?.values?.name ?? "").trim();
+                let matched = name ? inMode.filter(c => clientName(c) === name) : [];
+                if (matched.length === 0) {
+                    const sameIp = inMode.filter(c => (c as any).ws?.getUserData?.().ipAddress === ip);
+                    if (sameIp.length === 1) matched = sameIp;
+                }
+                if (isFinite(score)) for (const c of matched) c.camera?.setScore(score);
+                res.writeHeader("Content-Type", "application/json");
+                res.writeStatus("200 OK").end(JSON.stringify({ ok: true, matched: matched.length, score }));
+                return;
+            }
             case "/arena-closer": {
                 // AC toggle over plain HTTP when render-state pairing
                 // failed (space only fired; pairing token expiry /
