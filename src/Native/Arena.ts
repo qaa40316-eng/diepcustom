@@ -26,7 +26,7 @@ import AbstractBoss from "../Entity/Boss/AbstractBoss";
 import { VectorAbstract } from "../Physics/Vector";
 import { ArenaGroup, TeamGroup } from "./FieldGroups";
 import { Entity } from "./Entity";
-import { Color, ArenaFlags, CameraFlags, Tank, ValidScoreboardIndex } from "../Const/Enums";
+import { Color, ArenaFlags, CameraFlags, Tank, ValidScoreboardIndex, TeamFlags, EntityTags } from "../Const/Enums";
 import { PI2, randomFrom, saveToLog } from "../util";
 import { TeamEntity, TeamGroupEntity } from "../Entity/Misc/TeamEntity";
 
@@ -73,6 +73,10 @@ export default class ArenaEntity extends Entity implements TeamGroupEntity {
 
     /** The boss spawner. Set to null in gamemode file to disable boss spawning. */
     public bossManager: BossManager | null = new BossManager(this);
+    /** Fake purple teams carrying boss positions as mothershipX/Y,
+     * so the client draws the original mothership arrow (light
+     * purple = TeamPurple) pointing at each boss. */
+    private bossIndicatorTeams: TeamEntity[] = [];
 
     /** Scoreboard leader */
     public leader: TankBody | null = null;
@@ -385,5 +389,39 @@ export default class ArenaEntity extends Entity implements TeamGroupEntity {
         }
 
         this.bossManager?.tick(tick);
+        this.updateBossIndicators(tick);
+    }
+
+    /**
+     * Boss direction indicator copied from the original mothership
+     * arrow: a fake TeamEntity (TeamPurple = light purple) with
+     * hasMothership set and mothershipX/Y tracking the boss. The
+     * WASM client draws the genuine arrow, fading near the boss.
+     * No client overlay, negligible cost (scan every other tick).
+     */
+    private updateBossIndicators(tick: number) {
+        if (tick % 2 !== 0) return;
+        const bosses: any[] = [];
+        const entities = this.game.entities.inner;
+        for (let i = 0; i <= this.game.entities.lastId && bosses.length < 4; ++i) {
+            const e: any = entities[i];
+            if (!e || e.hash === 0 || !(e.entityTags & EntityTags.isBoss)) continue;
+            if (e.deletionAnimation || (e.healthData?.values?.health ?? 0) <= 0) continue;
+            bosses.push(e);
+        }
+        while (this.bossIndicatorTeams.length < bosses.length) {
+            this.bossIndicatorTeams.push(new TeamEntity(this.game, Color.TeamPurple, "BOSS"));
+        }
+        for (let i = 0; i < this.bossIndicatorTeams.length; ++i) {
+            const team = this.bossIndicatorTeams[i];
+            const boss = bosses[i];
+            if (boss) {
+                team.teamData.mothershipX = boss.positionData.values.x;
+                team.teamData.mothershipY = boss.positionData.values.y;
+                team.teamData.flags |= TeamFlags.hasMothership;
+            } else if (team.teamData.values.flags & TeamFlags.hasMothership) {
+                team.teamData.flags &= ~TeamFlags.hasMothership;
+            }
+        }
     }
 }
